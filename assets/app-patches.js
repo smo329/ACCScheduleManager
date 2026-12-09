@@ -823,24 +823,16 @@
             const entry = getScheduleEntry(profile.id, dateKey);
 
             /* A code "12" counts unless the person is on
-               full-day leave. A code "8" counts when the day
-               totals 12 credited hours: a locked holiday
-               prefill (8 + 4 vacation) or 8 worked plus 4
-               leave hours of any kind. A code "8" with no
-               leave (a short day) does not count. */
+               full-day leave. Any code "8" counts too: the
+               person worked 8 hours that day, no matter where
+               any leave hours land. Only a code "8" on a
+               full-day-leave day (12 leave hours) does not
+               count — that person is out. */
             const leave = totalLeave(profile.id, dateKey);
             const isTwelve =
                 entry.code === "12" && leave < 12;
             const isCountedEight =
-                entry.code === "8" &&
-                leave < 12 &&
-                (
-                    leave >= 4 ||
-                    (
-                        typeof window.holidayPrefillFor === "function" &&
-                        window.holidayPrefillFor(profile.id, dateKey)
-                    )
-                );
+                entry.code === "8" && leave < 12;
 
             if (!isTwelve && !isCountedEight) {
                 return;
