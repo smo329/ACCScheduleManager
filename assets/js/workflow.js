@@ -3830,7 +3830,8 @@ async function submitQuarter() {
         /* Locked holiday prefills (code "8" on an official
            holiday) occupy a 12-hour slot just like a regular
            12: the person is working that day at the clinic.
-           Any other code "8" (a typed partial) does not. */
+           The same holds for any other code "8" whose leave
+           that day brings the day to 12 credited hours. */
         const holidayPrefillKeys = new Set(
             (holidayPrefillsResult.data || [])
                 .map(
@@ -3886,24 +3887,36 @@ async function submitQuarter() {
                         }
 
                         /* A code "12" always counts. A code "8"
-                           counts only when it is a locked holiday
-                           prefill for that person and date. */
+                           counts when the day totals 12 credited
+                           hours: a locked holiday prefill (8 + 4
+                           vacation) or 8 worked plus 4 leave
+                           hours of any kind. A code "8" with no
+                           leave (a short day) does not count. */
                         const isTwelve =
                             row.schedule_code ===
                                 "12";
 
-                        const isHolidayEight =
+                        const isCountedEight =
                             row.schedule_code ===
                                 "8" &&
-                            holidayPrefillKeys.has(
-                                row.user_id +
-                                    "|" +
-                                    row.schedule_date
+                            (
+                                holidayPrefillKeys.has(
+                                    row.user_id +
+                                        "|" +
+                                        row.schedule_date
+                                ) ||
+                                (
+                                    leaveByUserDate.get(
+                                        row.user_id +
+                                            "|" +
+                                            row.schedule_date
+                                    ) || 0
+                                ) >= 4
                             );
 
                         if (
                             !isTwelve &&
-                            !isHolidayEight
+                            !isCountedEight
                         ) {
 
                             return false;
