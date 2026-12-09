@@ -3168,8 +3168,7 @@ async function submitQuarter() {
         targetResult,
         capacityResult,
         allSchedulesResult,
-        allLeaveResult,
-        holidayPrefillsResult
+        allLeaveResult
     ] = await Promise.all([
 
         supabaseClient
@@ -3306,22 +3305,6 @@ async function submitQuarter() {
             .lte(
                 "leave_date",
                 period.period_end
-            ),
-
-        supabaseClient
-            .from(
-                "holiday_prefills"
-            )
-            .select(
-                "user_id,holiday_date"
-            )
-            .gte(
-                "holiday_date",
-                period.period_start
-            )
-            .lte(
-                "holiday_date",
-                period.period_end
             )
     ]);
 
@@ -3333,8 +3316,7 @@ async function submitQuarter() {
         targetResult.error ||
         capacityResult.error ||
         allSchedulesResult.error ||
-        allLeaveResult.error ||
-        holidayPrefillsResult.error;
+        allLeaveResult.error;
 
     if (
         loadError
@@ -3827,21 +3809,6 @@ async function submitQuarter() {
                     )
             );
 
-        /* Locked holiday prefills (code "8" on an official
-           holiday) occupy a 12-hour slot just like a regular
-           12: the person is working that day at the clinic.
-           The same holds for any other code "8" whose leave
-           that day brings the day to 12 credited hours. */
-        const holidayPrefillKeys = new Set(
-            (holidayPrefillsResult.data || [])
-                .map(
-                    row =>
-                        row.user_id +
-                            "|" +
-                            row.holiday_date
-                )
-        );
-
         const allSchedules =
             allSchedulesResult.data || [];
 
@@ -3886,12 +3853,12 @@ async function submitQuarter() {
                             return false;
                         }
 
-                        /* A code "12" always counts. A code "8"
-                           counts when the day totals 12 credited
-                           hours: a locked holiday prefill (8 + 4
-                           vacation) or 8 worked plus 4 leave
-                           hours of any kind. A code "8" with no
-                           leave (a short day) does not count. */
+                        /* A code "12" always counts. Any code
+                           "8" counts too: the person worked 8
+                           hours that day, no matter where any
+                           leave hours land. Only a code "8" on a
+                           full-day-leave day (12 leave hours)
+                           does not count — that person is out. */
                         const isTwelve =
                             row.schedule_code ===
                                 "12";
@@ -3900,19 +3867,12 @@ async function submitQuarter() {
                             row.schedule_code ===
                                 "8" &&
                             (
-                                holidayPrefillKeys.has(
+                                leaveByUserDate.get(
                                     row.user_id +
                                         "|" +
                                         row.schedule_date
-                                ) ||
-                                (
-                                    leaveByUserDate.get(
-                                        row.user_id +
-                                            "|" +
-                                            row.schedule_date
-                                    ) || 0
-                                ) >= 4
-                            );
+                                ) || 0
+                            ) < 12;
 
                         if (
                             !isTwelve &&
