@@ -3168,7 +3168,8 @@ async function submitQuarter() {
         targetResult,
         capacityResult,
         allSchedulesResult,
-        allLeaveResult
+        allLeaveResult,
+        holidayPrefillsResult
     ] = await Promise.all([
 
         supabaseClient
@@ -3305,6 +3306,22 @@ async function submitQuarter() {
             .lte(
                 "leave_date",
                 period.period_end
+            ),
+
+        supabaseClient
+            .from(
+                "holiday_prefills"
+            )
+            .select(
+                "user_id,holiday_date"
+            )
+            .gte(
+                "holiday_date",
+                period.period_start
+            )
+            .lte(
+                "holiday_date",
+                period.period_end
             )
     ]);
 
@@ -3316,7 +3333,8 @@ async function submitQuarter() {
         targetResult.error ||
         capacityResult.error ||
         allSchedulesResult.error ||
-        allLeaveResult.error;
+        allLeaveResult.error ||
+        holidayPrefillsResult.error;
 
     if (
         loadError
@@ -3542,7 +3560,9 @@ async function submitQuarter() {
     /* The picking queue is active providers at the holder's
        clinic, in the same order the Picking Status card
        shows: manual pick order when anyone has one, names
-       otherwise. Managers and external workers do not pick. */
+       otherwise. Managers and external workers do not pick.
+       Floaters are excluded here: they are mop-up cover only,
+       never remaining pickers. */
     const profileById = new Map(
         (profiles || [])
             .map(
@@ -3562,6 +3582,7 @@ async function submitQuarter() {
                         !profile.active ||
                         profile.role !==
                             "provider" ||
+                        profile.is_floater ||
                         profile.clinic_site !==
                             holderClinic ||
                         profile.id ===
@@ -3689,6 +3710,7 @@ async function submitQuarter() {
                         !profile.active ||
                         profile.role !==
                             "provider" ||
+                        profile.is_floater ||
                         profile.clinic_site !==
                             holderClinic ||
                         profile.id ===
@@ -3719,11 +3741,10 @@ async function submitQuarter() {
        whatever remains at the end, so they must never be counted
        in remainingPickers — that list also drives the "last picker
        is never blocked" rule, and a floater in it would wrongly
-       block the last regular picker. A floater based at the other
-       clinic is only mop-up cover for a day: they can fill one
+       block the last regular picker. A floater at either clinic
+       is only mop-up cover for a day: they can fill one
        12-hour shift that day. Their access row lives at their
-       home clinic, so check that row (not closed). Floaters based
-       at this clinic are already in waiting/openOthers. */
+       home clinic, so check that row (not closed). */
     const floaterMopup =
         (profiles || [])
             .filter(
@@ -3734,8 +3755,6 @@ async function submitQuarter() {
                         profile.role !==
                             "provider" ||
                         !profile.is_floater ||
-                        profile.clinic_site ===
-                            holderClinic ||
                         profile.id ===
                             currentUser.id
                     ) {
@@ -3755,12 +3774,15 @@ async function submitQuarter() {
                 }
             );
 
-    /* Coverage gate: a day is at risk when its unfilled
-       12-hour slots outnumber the remaining pickers at this
-       clinic who could still fill that day (not already on a
-       12 that day, and with no leave that day). This only
-       applies while pickers remain: the last picker is never
-       blocked by unfilled slots. */
+    /* Coverage gate: a day is at risk only when it would be
+       left with NO ONE able to cover it — open 12-hour slots
+       remain and no remaining picker at this clinic could
+       still fill that day (not already on a 12 that day, and
+       with no leave that day), nor could a floater mop one up.
+       A day that is merely short does not block; the leftover
+       shifts become open shifts. This only applies while
+       pickers remain: the last picker is never blocked by
+       unfilled slots. */
     let coverageRisks = [];
 
     if (
@@ -3805,6 +3827,20 @@ async function submitQuarter() {
                     )
             );
 
+        /* Locked holiday prefills (code "8" on an official
+           holiday) occupy a 12-hour slot just like a regular
+           12: the person is working that day at the clinic.
+           Any other code "8" (a typed partial) does not. */
+        const holidayPrefillKeys = new Set(
+            (holidayPrefillsResult.data || [])
+                .map(
+                    row =>
+                        row.user_id +
+                            "|" +
+                            row.holiday_date
+                )
+        );
+
         const allSchedules =
             allSchedulesResult.data || [];
 
@@ -3843,9 +3879,31 @@ async function submitQuarter() {
 
                         if (
                             row.schedule_date !==
-                                dateKey ||
-                            row.schedule_code !==
-                                "12"
+                                dateKey
+                        ) {
+
+                            return false;
+                        }
+
+                        /* A code "12" always counts. A code "8"
+                           counts only when it is a locked holiday
+                           prefill for that person and date. */
+                        const isTwelve =
+                            row.schedule_code ===
+                                "12";
+
+                        const isHolidayEight =
+                            row.schedule_code ===
+                                "8" &&
+                            holidayPrefillKeys.has(
+                                row.user_id +
+                                    "|" +
+                                    row.schedule_date
+                            );
+
+                        if (
+                            !isTwelve &&
+                            !isHolidayEight
                         ) {
 
                             return false;
@@ -3946,8 +4004,8 @@ async function submitQuarter() {
                     ).length;
 
                 if (
-                    remaining >
-                        available + floaterCover
+                    available + floaterCover ===
+                        0
                 ) {
 
                     coverageRisks.push(
@@ -4029,9 +4087,9 @@ async function submitQuarter() {
 
             body +=
                 "<h3>Days later pickers could not cover</h3>" +
-                "<p>These days would be left with more open " +
-                "12-hour shifts than the remaining pickers could " +
-                "fill. Adjust your schedule so no day is left short.</p><ul>" +
+                "<p>These days would be left with open " +
+                "12-hour shifts and no remaining picker able to " +
+                "fill them. Adjust your schedule so no day is left with no one to cover it.</p><ul>" +
                 coverageRisks
                     .map(
                         risk =>
@@ -4071,7 +4129,7 @@ async function submitQuarter() {
     }
 
     confirmBody +=
-        ", and no day is left short for the remaining pickers.</p>";
+        ", and no day is left with no one to cover it.</p>";
 
     if (
         nextName
