@@ -1024,7 +1024,7 @@
 
     /* ------------------------------------------------------------------
        Entry point: a Holidays item in the admin sidebar, next to
-       Provider On Call. (The old Manage People modal button is gone.)
+       After-Hours Call. (The old Manage People modal button is gone.)
        ------------------------------------------------------------------ */
 
     ensureStyles();
