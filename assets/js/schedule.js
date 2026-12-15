@@ -85,11 +85,12 @@ function renderSchedule() {
 
 /*
  * Stack order: the viewer's own clinic panel goes on top and
- * the other clinic below. Fountain Court viewers get Fountain
- * Court first; everyone else (including admins without a
- * Fountain Court clinic) keeps Turfland first, as before.
- * Idempotent: re-rendering the schedule re-applies the same
- * order instead of flipping the panels back and forth.
+ * the other clinic below, with the Floater panel between them.
+ * A floater viewer gets the Floater panel on top instead, then
+ * their home clinic, then the other clinic. Fountain Court
+ * viewers get Fountain Court first; everyone else (including
+ * admins without a Fountain Court clinic) keeps Turfland first.
+ * Idempotent: re-rendering re-applies the same order.
  */
 function orderClinicPanelsForViewer() {
 
@@ -105,12 +106,31 @@ function orderClinicPanelsForViewer() {
         return;
     }
 
-    const desired =
+    const homeClinic =
         currentProfile &&
         currentProfile.clinic_site ===
             "Fountain Court"
             ? "Fountain Court"
             : "Turfland";
+
+    const otherClinic =
+        homeClinic === "Turfland"
+            ? "Fountain Court"
+            : "Turfland";
+
+    const order =
+        currentProfile &&
+        currentProfile.is_floater
+            ? [
+                "Floater",
+                homeClinic,
+                otherClinic
+            ]
+            : [
+                homeClinic,
+                "Floater",
+                otherClinic
+            ];
 
     const panels =
         Array.from(
@@ -119,74 +139,39 @@ function orderClinicPanelsForViewer() {
             )
         );
 
-    const first =
-        panels.find(
-            panel => {
+    order.forEach(
+        title => {
 
-                const title =
-                    panel.querySelector(
-                        ".clinic-title"
-                    );
+            const panel =
+                panels.find(
+                    candidate => {
 
-                return Boolean(
-                    title &&
-                    title.textContent
-                        .trim()
-                        .startsWith(
-                            desired
-                        )
+                        const titleEl =
+                            candidate.querySelector(
+                                ".clinic-title"
+                            );
+
+                        return Boolean(
+                            titleEl &&
+                            titleEl.textContent
+                                .trim()
+                                .startsWith(
+                                    title
+                                )
+                        );
+                    }
+                );
+
+            if (
+                panel
+            ) {
+
+                grid.appendChild(
+                    panel
                 );
             }
-        );
-
-    if (
-        first &&
-        grid.firstElementChild !==
-            first
-    ) {
-
-        grid.insertBefore(
-            first,
-            grid.firstChild
-        );
-    }
-
-    /*
-     * The Floater panel always sits between the two
-     * clinic panels, whichever clinic is on top.
-     */
-    const floaterPanel =
-        panels.find(
-            panel => {
-
-                const title =
-                    panel.querySelector(
-                        ".clinic-title"
-                    );
-
-                return Boolean(
-                    title &&
-                    title.textContent
-                        .trim()
-                        .startsWith(
-                            "Floater"
-                        )
-                );
-            }
-        );
-
-    if (
-        floaterPanel &&
-        grid.children[1] !==
-            floaterPanel
-    ) {
-
-        grid.insertBefore(
-            floaterPanel,
-            grid.children[1] ||
-                null
-        );
-    }
+        }
+    );
 }
 
 
