@@ -58,12 +58,20 @@ function renderSchedule() {
     );
 
     renderClinicHeader(
+        "floaterHeader"
+    );
+
+    renderClinicHeader(
         "fountainHeader"
     );
 
     renderClinicBody(
         "Turfland",
         "turflandBody"
+    );
+
+    renderFloaterBody(
+        "floaterBody"
     );
 
     renderClinicBody(
@@ -140,6 +148,43 @@ function orderClinicPanelsForViewer() {
         grid.insertBefore(
             first,
             grid.firstChild
+        );
+    }
+
+    /*
+     * The Floater panel always sits between the two
+     * clinic panels, whichever clinic is on top.
+     */
+    const floaterPanel =
+        panels.find(
+            panel => {
+
+                const title =
+                    panel.querySelector(
+                        ".clinic-title"
+                    );
+
+                return Boolean(
+                    title &&
+                    title.textContent
+                        .trim()
+                        .startsWith(
+                            "Floater"
+                        )
+                );
+            }
+        );
+
+    if (
+        floaterPanel &&
+        grid.children[1] !==
+            floaterPanel
+    ) {
+
+        grid.insertBefore(
+            floaterPanel,
+            grid.children[1] ||
+                null
         );
     }
 }
@@ -350,6 +395,7 @@ function renderClinicBody(
         profiles.filter(
             profile =>
                 profile.active &&
+                !profile.is_floater &&
                 profile.clinic_site ===
                     clinicSite
         );
@@ -425,6 +471,79 @@ function renderClinicBody(
             clinicProfiles
         )
     );
+}
+
+
+/*
+ * Floaters get their own panel between the two clinics.
+ * They are not part of either clinic's list, and the panel
+ * has no capacity or availability row: a floater's shifts
+ * still count toward the clinic they work at that day,
+ * because availability is counted by work site.
+ */
+function renderFloaterBody(
+    bodyId
+) {
+
+    const body =
+        document.getElementById(
+            bodyId
+        );
+
+    body.innerHTML = "";
+
+    const floaterProfiles =
+        profiles.filter(
+            profile =>
+                profile.active &&
+                profile.is_floater
+        );
+
+    if (
+        floaterProfiles.length === 0
+    ) {
+
+        const emptyRow =
+            document.createElement(
+                "tr"
+            );
+
+        const emptyCell =
+            document.createElement(
+                "td"
+            );
+
+        emptyCell.colSpan =
+            currentProfile.role === "admin"
+                ? 13
+                : 12;
+        emptyCell.className =
+            "empty-cell";
+
+        emptyCell.textContent =
+            "No active floaters.";
+
+        emptyRow.appendChild(
+            emptyCell
+        );
+
+        body.appendChild(
+            emptyRow
+        );
+
+    } else {
+
+        floaterProfiles.forEach(
+            profile => {
+
+                body.appendChild(
+                    createWeeklyEmployeeRow(
+                        profile
+                    )
+                );
+            }
+        );
+    }
 }
 
 
