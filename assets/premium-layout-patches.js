@@ -9,6 +9,7 @@ function isManager(){return role()==='manager'}
 function isManagerLike(){return ['manager','staff','medical_director'].includes(role())}
 function isProvider(){return role()==='provider'}
 function isExternal(){return role()==='external'}
+function isLeadApp(){try{return currentProfile?.is_lead_app===true}catch(_){return false}}
 function closeSidebar(){document.getElementById('accSidebar')?.classList.remove('open');document.getElementById('accSidebarBackdrop')?.classList.remove('show')}
 function openSidebar(){closeUserMenu();if(window.innerWidth>900)return;document.getElementById('accSidebar')?.classList.add('open');document.getElementById('accSidebarBackdrop')?.classList.add('show')}
 function invoke(fn){closeSidebar();try{fn?.()}catch(e){console.warn(e)}}
@@ -37,6 +38,9 @@ function actions(){
   // medical directors and providers only, never staff, never externals,
   // never in view-as mode.
   {section:'Scheduling',id:'navTradeCenter',icon:'⇄',label:'Trade Center',show:(isAdmin()||isManager()||role()==='medical_director'||isProvider())&&!window.viewAsActive,run:()=>window.openTradeCenter?.()},
+  // Jeopardy Call assignment tool: only admins and the lead APP (the
+  // provider flagged is_lead_app) can fill daily jeopardy coverage.
+  {section:'Scheduling',id:'navJeopardy',icon:'🎯',label:'Jeopardy Call',show:(isAdmin()||isLeadApp())&&!window.viewAsActive,run:()=>window.openJeopardyManager?.()},
  ];
  const admin=[
   // Use the separated modes already defined in admin-experience-patches.js instead of
@@ -49,7 +53,7 @@ function actions(){
   {section:'Admin',id:'navIssues',icon:'◇',label:'Coverage & Exceptions',show:isAdmin(),run:()=>window.openIssuesCenter?.(),badge:'issues'},
   {section:'Admin',id:'navPeople',icon:'◌',label:'Manage People',show:isAdmin(),run:()=>window.openPeopleManagement?.()||window.openAdmin?.()},
   {section:'Admin',id:'navHistory',icon:'≡',label:'History',show:isAdmin()||isManagerLike(),run:()=>window.openScheduleHistory?.()},
-  {section:'Admin',id:'navCriticalLabs',icon:'🧪',label:'Provider On Call',show:isAdmin(),run:()=>window.openCriticalLabsManager?.()},
+  {section:'Admin',id:'navCriticalLabs',icon:'🌙',label:'After-Hours Call',show:isAdmin(),run:()=>window.openCriticalLabsManager?.()},
   {section:'Admin',id:'navHolidays',icon:'🗓',label:'Holidays',show:isAdmin(),run:()=>window.openHolidayModal?.()},
   // Archive sits last in the Admin section (the bottom nav item for
   // admins) and is a placeholder for now: it shows a coming-soon modal
@@ -151,10 +155,10 @@ function renderDashboardStrip(){
  else cards=[
   {icon:'＋',label:'Additional',value:'Available',sub:'Shift signup',run:()=>window.openOpenShifts?.()},
   {icon:'▦',label:'My Schedule',value:'View',sub:'Your schedule',run:()=>window.openMySchedule?.()},
-  /* Providers get a My Provider On Call card like the My Holidays card.
+  /* Providers get a My After-Hours Call card like the My Holidays card.
      In view-as mode the strip mirrors the viewed provider's strip, so
      the card stays; the modal itself is read-only while viewing as. */
-  {icon:'🧪',label:'My Provider On Call',value:'View',sub:'Your coverage weeks',run:()=>window.openMyCriticalLabs?.()},
+  {icon:'🌙',label:'My After-Hours Call',value:'View',sub:'Your coverage weeks',run:()=>window.openMyCriticalLabs?.()},
   {icon:'🔔',label:'Notifications',value:'Open',sub:'Scheduling alerts',run:()=>window.openNotificationCenter?.()}
  ];
  if(window.viewAsActive&&window.viewAsProfile){
