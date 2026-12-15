@@ -989,7 +989,8 @@ async function renderQuarterDashboard() {
                     leave_date,
                     vacation_hours,
                     professional_leave_hours,
-                    tdl_hours
+                    tdl_hours,
+                    holiday_hours
                 `)
                 .gte(
                     "leave_date",
@@ -1063,6 +1064,9 @@ async function renderQuarterDashboard() {
                 ) +
                 Number(
                     row.tdl_hours || 0
+                ) +
+                Number(
+                    row.holiday_hours || 0
                 )
             )
     );
@@ -3208,7 +3212,7 @@ async function submitQuarter() {
                 "schedule_leave_hours"
             )
             .select(
-                "leave_date,vacation_hours,professional_leave_hours,tdl_hours"
+                "leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours"
             )
             .eq(
                 "user_id",
@@ -3296,7 +3300,7 @@ async function submitQuarter() {
                 "schedule_leave_hours"
             )
             .select(
-                "user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours"
+                "user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours"
             )
             .gte(
                 "leave_date",
@@ -3355,6 +3359,9 @@ async function submitQuarter() {
                     ) +
                     Number(
                         row.tdl_hours || 0
+                    ) +
+                    Number(
+                        row.holiday_hours || 0
                     )
                 )
         );
@@ -3805,6 +3812,9 @@ async function submitQuarter() {
                         ) +
                         Number(
                             row.tdl_hours || 0
+                        ) +
+                        Number(
+                            row.holiday_hours || 0
                         )
                     )
             );
