@@ -56,9 +56,9 @@ function improveCards(){
       if(sub)sub.textContent='Tap to view your schedule';
     }
     if(cards[2]){
-      /* Third provider card is My Provider On Call (Week status only in
+      /* Third provider card is My After-Hours Call (Week status only in
          view-as, where this pass never runs). */
-      actionCard(cards[2],()=>window.openMyCriticalLabs?.(),'Open My Provider On Call');
+      actionCard(cards[2],()=>window.openMyCriticalLabs?.(),'Open My After-Hours Call');
       const sub=cards[2].querySelector('.acc-stat-sub');
       if(sub)sub.textContent='Tap to view your coverage weeks';
     }
