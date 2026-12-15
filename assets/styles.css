@@ -216,6 +216,11 @@
             padding: 11px 15px;
             margin-bottom: 15px;
             border-radius: 5px;
+            /* Sticky so an error is visible even when the action that
+               caused it happened far down the schedule grid. */
+            position: sticky;
+            top: 8px;
+            z-index: 60;
         }
 
         /* QUARTER / MONTH NAVIGATION */
