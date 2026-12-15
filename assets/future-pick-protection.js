@@ -54,7 +54,7 @@ async function addKnown(){
 
   if(type!=="Other"){
     const existing=await supabaseClient.from("schedule_leave_hours")
-      .select("vacation_hours,professional_leave_hours,tdl_hours")
+      .select("vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
       .eq("user_id",uid).eq("leave_date",date).maybeSingle();
     const old=existing.data||{};
     const merged={
@@ -62,6 +62,7 @@ async function addKnown(){
       vacation_hours:type==="VL"?hours:Number(old.vacation_hours||0),
       professional_leave_hours:type==="PL"?hours:Number(old.professional_leave_hours||0),
       tdl_hours:type==="TDL"?hours:Number(old.tdl_hours||0),
+      holiday_hours:type==="HL"?hours:Number(old.holiday_hours||0),
       updated_at:new Date().toISOString()
     };
     const saveLeave=await supabaseClient.from("schedule_leave_hours").upsert(merged,{onConflict:"user_id,leave_date"});
@@ -69,7 +70,7 @@ async function addKnown(){
 
     if(hours===12){
       const current=typeof getScheduleEntry==="function"?getScheduleEntry(uid,date):null;
-      if(!current||current.code==="0"||["VL","PL","TDL"].includes(current.code)){
+      if(!current||current.code==="0"||["VL","PL","TDL","HL"].includes(current.code)){
         const saveCode=await supabaseClient.from("schedules").upsert({
           user_id:uid,schedule_date:date,schedule_code:type,work_site:null,updated_at:new Date().toISOString()
         },{onConflict:"user_id,schedule_date"});
@@ -86,7 +87,7 @@ async function removeKnown(id){
   const {error}=await supabaseClient.from("scheduling_known_leave").delete().eq("id",id);
   if(error){showError(error.message);return}
   if(r&&r.leave_type!=="Other"){
-    const patch=r.leave_type==="VL"?{vacation_hours:0}:r.leave_type==="PL"?{professional_leave_hours:0}:{tdl_hours:0};
+    const patch=r.leave_type==="VL"?{vacation_hours:0}:r.leave_type==="PL"?{professional_leave_hours:0}:r.leave_type==="HL"?{holiday_hours:0}:{tdl_hours:0};
     await supabaseClient.from("schedule_leave_hours").update({...patch,updated_at:new Date().toISOString()}).eq("user_id",r.user_id).eq("leave_date",r.leave_date);
     const existing=typeof getScheduleEntry==="function"?getScheduleEntry(r.user_id,r.leave_date):null;
     if(existing&&existing.code===r.leave_type){
@@ -103,11 +104,11 @@ function renderAdminBox(){
   if(!box){box=document.createElement("div");box.id="knownLeaveBox";box.className="known-leave-box";host.prepend(box)}
   const p=selectedPeriod();
   box.innerHTML=`<strong>Known Leave / Future Pick Protection</strong>
-    <div style="font-size:12px;color:#64748b;margin:4px 0 10px">Enter known leave before a person's picking turn. VL, PL, and TDL are preloaded into the live schedule and count toward weekly hours. Once that employee's scheduling period is open, they may change or remove the preloaded leave themselves.</div>
+    <div style="font-size:12px;color:#64748b;margin:4px 0 10px">Enter known leave before a person's picking turn. VL, PL, TDL, and HL are preloaded into the live schedule and count toward weekly hours. Once that employee's scheduling period is open, they may change or remove the preloaded leave themselves.</div>
     <div class="known-leave-grid">
       <select id="knownLeavePerson">${employeeOptions()}</select>
       <input id="knownLeaveDate" type="date" min="${p?.period_start||""}" max="${p?.period_end||""}">
-      <select id="knownLeaveType"><option>VL</option><option>PL</option><option>TDL</option><option>Other</option></select>
+      <select id="knownLeaveType"><option>VL</option><option>PL</option><option>TDL</option><option>HL</option><option>Other</option></select>
       <select id="knownLeaveHours">${[2,4,6,8,10,12].map(h=>`<option value="${h}" ${h===12?"selected":""}>${h}h</option>`).join("")}</select>
       <input class="wide" id="knownLeaveNotes" placeholder="Notes (optional)">
       <button id="knownLeaveAdd" class="modal-button save-button" type="button">Add / Update</button>
