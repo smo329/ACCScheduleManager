@@ -11,7 +11,7 @@
     // typed quarter-hour values such as 0.5 or 7.5. Leave codes
     // (VL/PL/TDL) are no longer schedule codes: leave is entered with
     // the + Leave button below the cell.
-    const LEAVE_CODES = ["VL", "PL", "TDL"];
+    const LEAVE_CODES = ["VL", "PL", "TDL", "HL"];
 
     // What a schedule code is shown as in the UI. The stored code stays
     // "A4" (all hour-counting code maps A4 to 4); only the label changes.
@@ -46,6 +46,7 @@
         if (l.vacation > 0) types.push({ code: "VL", hours: l.vacation });
         if (l.professional > 0) types.push({ code: "PL", hours: l.professional });
         if (l.tdl > 0) types.push({ code: "TDL", hours: l.tdl });
+        if (l.holiday > 0) types.push({ code: "HL", hours: l.holiday });
         return types;
     }
 
@@ -70,7 +71,8 @@
         return leavePatchData[leaveKey(userId, dateKey)] || {
             vacation: 0,
             professional: 0,
-            tdl: 0
+            tdl: 0,
+            holiday: 0
         };
     }
 
@@ -78,7 +80,8 @@
         const l = getLeave(userId, dateKey);
         return Number(l.vacation || 0) +
             Number(l.professional || 0) +
-            Number(l.tdl || 0);
+            Number(l.tdl || 0) +
+            Number(l.holiday || 0);
     }
 
     function leaveSummary(userId, dateKey) {
@@ -87,6 +90,7 @@
         if (l.vacation > 0) parts.push(`VL ${l.vacation}`);
         if (l.professional > 0) parts.push(`PL ${l.professional}`);
         if (l.tdl > 0) parts.push(`TDL ${l.tdl}`);
+        if (l.holiday > 0) parts.push(`HL ${l.holiday}`);
         return parts.join(" · ");
     }
 
@@ -95,14 +99,15 @@
             leavePatchData[leaveKey(row.user_id, row.leave_date)] = {
                 vacation: Number(row.vacation_hours || 0),
                 professional: Number(row.professional_leave_hours || 0),
-                tdl: Number(row.tdl_hours || 0)
+                tdl: Number(row.tdl_hours || 0),
+                holiday: Number(row.holiday_hours || 0)
             };
         });
     }
 
-    async function saveLeave(userId, dateKey, vacation, professional, tdl, reportError) {
+    async function saveLeave(userId, dateKey, vacation, professional, tdl, holiday, reportError) {
         const report = typeof reportError === "function" ? reportError : showError;
-        const values = [vacation, professional, tdl].map(Number);
+        const values = [vacation, professional, tdl, holiday].map(Number);
 
         if (values.some(v => !Number.isInteger(v) || v < 0 || v > 12)) {
             report("Leave must be entered in whole hours from 0–12.");
@@ -134,6 +139,7 @@
                 vacation_hours: values[0],
                 professional_leave_hours: values[1],
                 tdl_hours: values[2],
+                holiday_hours: values[3],
                 updated_at: new Date().toISOString()
             }, {
                 onConflict: "user_id,leave_date"
@@ -148,7 +154,8 @@
         leavePatchData[leaveKey(userId, dateKey)] = {
             vacation: values[0],
             professional: values[1],
-            tdl: values[2]
+            tdl: values[2],
+            holiday: values[3]
         };
 
         if (userId === currentUser.id) {
@@ -171,6 +178,7 @@
                     <label>Vacation<input id="flexVl" type="number" min="0" max="12" step="1"></label>
                     <label>Professional Leave<input id="flexPl" type="number" min="0" max="12" step="1"></label>
                     <label>TDL<input id="flexTdl" type="number" min="0" max="12" step="1"></label>
+                    <label>Holiday<input id="flexHl" type="number" min="0" max="12" step="1"></label>
                 </div>
                 <div id="flexLeaveTotal" class="flex-leave-total"></div>
                 <div id="flexLeaveMessage" class="flex-leave-message" style="display:none"></div>
@@ -189,6 +197,7 @@
         const vl = overlay.querySelector("#flexVl");
         const pl = overlay.querySelector("#flexPl");
         const tdl = overlay.querySelector("#flexTdl");
+        const hl = overlay.querySelector("#flexHl");
         const total = overlay.querySelector("#flexLeaveTotal");
 
         overlay.querySelector("#flexLeaveTitle").textContent =
@@ -197,6 +206,7 @@
         vl.value = l.vacation;
         pl.value = l.professional;
         tdl.value = l.tdl;
+        hl.value = l.holiday;
 
         const message = overlay.querySelector("#flexLeaveMessage");
         const clearMessage = () => { if (message) { message.textContent = ""; message.style.display = "none"; } };
@@ -206,12 +216,13 @@
         const update = () => {
             const sum = Number(vl.value || 0) +
                 Number(pl.value || 0) +
-                Number(tdl.value || 0);
+                Number(tdl.value || 0) +
+                Number(hl.value || 0);
             total.textContent = `Leave entered: ${sum} / 12 hours`;
             clearMessage();
         };
 
-        [vl, pl, tdl].forEach(input => input.oninput = update);
+        [vl, pl, tdl, hl].forEach(input => input.oninput = update);
         update();
 
         overlay.querySelector("#flexLeaveCancel").onclick =
@@ -224,6 +235,7 @@
                 vl.value,
                 pl.value,
                 tdl.value,
+                hl.value,
                 showModalMessage
             )) {
                 overlay.classList.remove("show");
@@ -413,6 +425,7 @@
                             <option value="VL">Vacation</option>
                             <option value="PL">Professional Leave</option>
                             <option value="TDL">TDL</option>
+                            <option value="HL">Holiday</option>
                         </select>
                     </label>
                 </div>
@@ -465,19 +478,22 @@
                 const next = {
                     vacation: current.vacation,
                     professional: current.professional,
-                    tdl: current.tdl
+                    tdl: current.tdl,
+                    holiday: current.holiday
                 };
 
                 if (type === "VL") next.vacation += chunk;
                 if (type === "PL") next.professional += chunk;
                 if (type === "TDL") next.tdl += chunk;
+                if (type === "HL") next.holiday += chunk;
 
                 const ok = await saveLeave(
                     currentUser.id,
                     dateKey,
                     next.vacation,
                     next.professional,
-                    next.tdl
+                    next.tdl,
+                    next.holiday
                 );
 
                 if (!ok) return;
@@ -533,7 +549,7 @@
 
                 const { data, error } = await supabaseClient
                     .from("schedule_leave_hours")
-                    .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours")
+                    .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
                     .gte("leave_date", startKey)
                     .lte("leave_date", endKey);
 
@@ -553,7 +569,7 @@
                 for (const period of periods) {
                     const q = await supabaseClient
                         .from("schedule_leave_hours")
-                        .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours")
+                        .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
                         .gte("leave_date", period.period_start)
                         .lte("leave_date", period.period_end);
 
@@ -735,7 +751,7 @@
             // + Leave lives on a 0-code day instead, so it is untouched
             // here and is cleared with + Leave, as before.
             if (LEAVE_CODES.includes(originalValue)) {
-                const leaveCleared = await saveLeave(profile.id, dateKey, 0, 0, 0);
+                const leaveCleared = await saveLeave(profile.id, dateKey, 0, 0, 0, 0);
                 if (!leaveCleared) {
                     showError("Worked hours saved, but that day's leave could not be cleared — clear it with + Leave if VL is still showing.");
                 }
@@ -775,6 +791,7 @@
         let worked = 0;
         let tdl = 0;
         let professionalLeave = 0;
+        let holiday = 0;
 
         getWeekDates().forEach(date => {
             const dateKey = getDateKey(date);
@@ -784,7 +801,8 @@
             const leaveHours =
                 Number(l.vacation || 0) +
                 Number(l.professional || 0) +
-                Number(l.tdl || 0);
+                Number(l.tdl || 0) +
+                Number(l.holiday || 0);
 
             const adminPiece = (typeof window.getAdminHours === "function" ? window.getAdminHours(userId, dateKey) : 0);
             const workedHours = workedHoursForCode(code, leaveHours) + adminPiece;
@@ -792,9 +810,11 @@
             vacation += Number(l.vacation || 0);
             professionalLeave += Number(l.professional || 0);
             tdl += Number(l.tdl || 0);
+            holiday += Number(l.holiday || 0);
             otherLeave +=
                 Number(l.professional || 0) +
-                Number(l.tdl || 0);
+                Number(l.tdl || 0) +
+                Number(l.holiday || 0);
 
             worked += workedHours;
             total += Math.min(12, workedHours + leaveHours);
@@ -804,6 +824,7 @@
             vacation,
             professionalLeave,
             tdl,
+            holiday,
             otherLeave,
             worked,
             total
@@ -854,6 +875,7 @@
     function compactTablesAndAddBadges() {
         [
             ["turflandHeader", "turflandBody"],
+            ["floaterHeader", "floaterBody"],
             ["fountainHeader", "fountainBody"]
         ].forEach(([headerId, bodyId]) => {
             const headerRow = document.querySelector(`#${headerId} tr`);
@@ -1021,8 +1043,14 @@
         ));
         if (Number.isNaN(tdl)) return;
 
+        const hl = Number(prompt(
+            "Full-week Holiday hours (whole hours):",
+            "0"
+        ));
+        if (Number.isNaN(hl)) return;
+
         if (
-            [vl, pl, tdl].some(
+            [vl, pl, tdl, hl].some(
                 v => !Number.isInteger(v) || v < 0 || v > 40
             )
         ) {
@@ -1030,15 +1058,15 @@
             return;
         }
 
-        if (vl + pl + tdl !== 40) {
+        if (vl + pl + tdl + hl !== 40) {
             showFullWeekLeaveError(
-                `Full-week leave must total exactly 40 hours. Current total: ${vl + pl + tdl}.`
+                `Full-week leave must total exactly 40 hours. Current total: ${vl + pl + tdl + hl}.`
             );
             return;
         }
 
         if (!confirm(
-            `Replace this entire week with leave?\n\nVacation: ${vl}\nProfessional Leave: ${pl}\nTDL: ${tdl}\nTotal: 40`
+            `Replace this entire week with leave?\n\nVacation: ${vl}\nProfessional Leave: ${pl}\nTDL: ${tdl}\nHoliday: ${hl}\nTotal: 40`
         )) {
             return;
         }
@@ -1069,6 +1097,7 @@
             vacation: 0,
             professional: 0,
             tdl: 0,
+            holiday: 0,
             code: "0"
         }));
 
@@ -1089,6 +1118,7 @@
         allocate("vacation", vl, "VL");
         allocate("professional", pl, "PL");
         allocate("tdl", tdl, "TDL");
+        allocate("holiday", hl, "HL");
 
         const scheduleRows = dates.map(date => {
             const dateKey = getDateKey(date);
@@ -1113,6 +1143,7 @@
                 vacation_hours: plan ? plan.vacation : 0,
                 professional_leave_hours: plan ? plan.professional : 0,
                 tdl_hours: plan ? plan.tdl : 0,
+                holiday_hours: plan ? plan.holiday : 0,
                 updated_at: new Date().toISOString()
             };
         });
