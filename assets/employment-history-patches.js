@@ -94,6 +94,7 @@
 
       const clinicProfiles = profiles.filter(
         profile =>
+          !profile.is_floater &&
           profile.clinic_site === clinicSite &&
           employeeVisibleThisWeek(profile)
       );
