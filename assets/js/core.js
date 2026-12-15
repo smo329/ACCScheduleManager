@@ -634,7 +634,8 @@ async function loadCurrentProfile() {
                 role,
                 active,
                 clinic_site,
-                is_floater
+                is_floater,
+                is_lead_app
             `)
             .eq(
                 "id",
@@ -971,7 +972,8 @@ async function loadWeek() {
                     role,
                     active,
                     clinic_site,
-                    is_floater
+                    is_floater,
+                    is_lead_app
                 `)
                 .order("last_name")
                 .order("first_name"),
