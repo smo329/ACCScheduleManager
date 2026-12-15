@@ -166,7 +166,7 @@
     const other = personName(personById(otherId));
     const status = t.status;
     const statusText = { pending: 'Pending', accepted: 'Accepted', declined: 'Declined', cancelled: 'Cancelled' }[status] || status;
-    const typeText = t.trade_type === 'critical_labs' ? 'Provider On Call coverage swap' : 'Regular shift swap';
+    const typeText = t.trade_type === 'critical_labs' ? 'After-Hours Call coverage swap' : 'Regular shift swap';
     const periodName = (() => { try { return (allSchedulingPeriods || []).find(p => p.id === t.period_id)?.name || ''; } catch (_) { return ''; } })();
     let actions = '';
     if (status === 'pending' && direction === 'incoming') {
@@ -281,7 +281,7 @@
         showMessage('Trade request cancelled.', 'success');
       }
       await refreshLists();
-      // A swap changes the schedule grid (and, for Provider On Call, the
+      // A swap changes the schedule grid (and, for After-Hours Call, the
       // banner/calendar on next load), so reload the current week.
       try { if (typeof loadWeek === 'function') await loadWeek(); } catch (_) {}
     } catch (e) {
@@ -434,14 +434,14 @@
     await refreshLists();
   };
 
-  /* ---- Provider On Call 1:1 swap picker (opened from the banner) ---- */
+  /* ---- After-Hours Call 1:1 swap picker (opened from the banner) ---- */
   window.openCriticalLabsTradePicker = async function (bannerWeek) {
     if (isViewAs() || role() !== 'provider') return;
     installStyles();
     const modal = ensureModal();
     modal.classList.add('show');
     const wrap = document.getElementById('tradeCenterProposeWrap');
-    if (wrap) wrap.innerHTML = '<div class="trade-empty">Loading Provider On Call coverage…</div>';
+    if (wrap) wrap.innerHTML = '<div class="trade-empty">Loading After-Hours Call coverage…</div>';
     showMessage('', '');
     await refreshLists();
     if (!wrap) return;
@@ -452,8 +452,8 @@
       if (error) throw error;
       coverage = data || [];
     } catch (e) {
-      console.warn('Provider On Call trade load failed:', e);
-      wrap.innerHTML = '<div class="trade-empty">Provider On Call coverage could not be loaded.</div>';
+      console.warn('After-Hours Call trade load failed:', e);
+      wrap.innerHTML = '<div class="trade-empty">After-Hours Call coverage could not be loaded.</div>';
       return;
     }
     const byPerson = new Map();
@@ -467,7 +467,7 @@
       .filter(h => h.weeks.length)
       .sort((a, b) => personName(personById(a.id)).localeCompare(personName(personById(b.id))));
     if (!holders.length) {
-      wrap.innerHTML = '<div class="trade-empty">Nobody else holds a Provider On Call week to swap with, so a 1:1 Provider On Call trade is not possible right now.</div>';
+      wrap.innerHTML = '<div class="trade-empty">Nobody else holds a After-Hours Call week to swap with, so a 1:1 After-Hours Call trade is not possible right now.</div>';
       return;
     }
     wrap.innerHTML = `<div class="trade-form"><p style="color:#475569;font-size:13px;margin:0 0 12px">Swap your week <strong>${esc(weekLabel(bannerWeek))}</strong> for one of their coverage weeks. Both weeks move — neither person ends up without coverage.</p><label for="tradeLabsPerson">Swap with</label><select id="tradeLabsPerson">${holders.map(h => `<option value="${esc(h.id)}">${esc(personName(personById(h.id)))} (${esc(h.weeks.length)} week${h.weeks.length === 1 ? '' : 's'})</option>`).join('')}</select><label for="tradeLabsWeek">Their week you would take</label><select id="tradeLabsWeek"></select><div id="tradeLabsError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeLabsConfirm" type="button">Propose Coverage Swap</button></div>`;
@@ -500,7 +500,7 @@
         wrap.innerHTML = '';
         await refreshLists();
       } catch (e) {
-        console.warn('Provider On Call trade propose failed:', e);
+        console.warn('After-Hours Call trade propose failed:', e);
         setErr(/relation .* does not exist/i.test(String(e?.message || e))
           ? 'Trade requests are not set up yet — the Trade Center database tables still need to be applied.'
           : (e?.message || 'That swap could not be proposed.'));
