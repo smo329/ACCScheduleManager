@@ -298,7 +298,7 @@
 
     const scheduleHtml = rows.length ? `<div class="archive-preview-table-wrap"><table class="archive-preview-table"><thead><tr><th>Date</th><th>Person</th><th>Clinic</th><th>Code</th><th>Leave</th><th>Comment</th></tr></thead><tbody>${rows.map(r=>{
       const leave=leaveByKey.get(`${r.user_id}|${r.schedule_date}`)||{};
-      const leaveText=[leave.vacation_hours?`VL ${leave.vacation_hours}`:"",leave.professional_leave_hours?`PL ${leave.professional_leave_hours}`:"",leave.tdl_hours?`TDL ${leave.tdl_hours}`:""].filter(Boolean).join(", ")||"—";
+      const leaveText=[leave.vacation_hours?`VL ${leave.vacation_hours}`:"",leave.professional_leave_hours?`PL ${leave.professional_leave_hours}`:"",leave.tdl_hours?`TDL ${leave.tdl_hours}`:"",leave.holiday_hours?`HL ${leave.holiday_hours}`:""].filter(Boolean).join(", ")||"—";
       return `<tr><td>${esc(fmtDate(r.schedule_date))}</td><td>${esc(profileName(r.user_id,profiles))}</td><td>${esc(r.work_site||"—")}</td><td>${esc(r.schedule_code||"0")}</td><td>${esc(leaveText)}</td><td>${esc(commentsByKey.get(`${r.user_id}|${r.schedule_date}`)||"—")}</td></tr>`;
     }).join("")}</tbody></table></div>` : '<div class="archive-empty">No schedule rows in this archive.</div>';
 
