@@ -130,7 +130,7 @@
             '<label id="employeeEmailTradesRow" style="display:flex;align-items:flex-start;gap:9px;cursor:pointer;margin-bottom:14px;">' +
                 '<input id="employeeEmailTrades" type="checkbox" style="width:auto;margin-top:3px;">' +
                 '<span><strong>Email me about trades</strong>' +
-                '<span style="display:block;color:#64748b;font-size:12px;margin-top:3px;">Sent when you receive a trade request, and when a trade you proposed is accepted or declined. Covers regular, Provider On Call, and holiday trades.</span></span>' +
+                '<span style="display:block;color:#64748b;font-size:12px;margin-top:3px;">Sent when you receive a trade request, and when a trade you proposed is accepted or declined. Covers regular, After-Hours Call, and holiday trades.</span></span>' +
             "</label>" +
             '<label id="employeeEmailDigestRow" style="display:flex;align-items:flex-start;gap:9px;cursor:pointer;margin-bottom:14px;">' +
                 '<input id="employeeEmailDigest" type="checkbox" style="width:auto;margin-top:3px;">' +
