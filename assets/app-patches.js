@@ -588,6 +588,65 @@
         };
     }
 
+    /* When a typed 12 lands on a clinic that is already full, ask
+       which clinic the shift is for instead of erroring and clearing
+       the 12 — the location dropdown only appears after a save, so
+       without this there is no way to pick the other clinic first.
+       Resolves with the chosen site, or null on cancel. */
+    function chooseClinicFor12(profile, dateKey, fullSite, cell) {
+        return new Promise(resolve => {
+            const sites = ["Turfland", "Fountain Court"];
+            if (profile.is_floater === true) {
+                sites.push("Hamburg", "Richmond", "Georgetown");
+            }
+            const isAdminViewer = currentProfile && currentProfile.role === "admin";
+
+            const box = document.createElement("div");
+            box.className = "clinic-chooser";
+            box.style.cssText = "margin-top:6px;padding:8px;border:1px solid #fca5a5;background:#fef2f2;border-radius:8px;font-size:12px;color:#991b1b";
+
+            const label = document.createElement("div");
+            label.style.cssText = "font-weight:700;margin-bottom:6px";
+            label.textContent = `${fullSite} is full on ${dateKey}. Choose a clinic for this 12:`;
+            box.appendChild(label);
+
+            const done = value => { box.remove(); resolve(value); };
+
+            sites.forEach(site => {
+                const floaterSite = ["Hamburg", "Richmond", "Georgetown"].includes(site);
+                const remaining = floaterSite
+                    ? null
+                    : getRemainingShiftAvailability(site, dateKey, profile.id);
+                const full = remaining !== null && remaining <= 0;
+
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.style.cssText = "display:block;width:100%;text-align:left;margin-top:4px;padding:6px 8px;border:1px solid #d4dfeb;border-radius:7px;background:#fff;color:#17365d;font-weight:700;cursor:pointer";
+                btn.textContent = floaterSite
+                    ? site
+                    : full
+                        ? `${site} \u2014 full${isAdminViewer ? " (override)" : ""}`
+                        : `${site} \u2014 ${remaining} open`;
+                if (full && !isAdminViewer) {
+                    btn.disabled = true;
+                    btn.style.opacity = "0.45";
+                    btn.style.cursor = "not-allowed";
+                }
+                btn.onclick = () => done(site);
+                box.appendChild(btn);
+            });
+
+            const cancel = document.createElement("button");
+            cancel.type = "button";
+            cancel.style.cssText = "display:block;width:100%;text-align:left;margin-top:4px;padding:6px 8px;border:1px solid transparent;border-radius:7px;background:transparent;color:#64748b;font-weight:700;cursor:pointer";
+            cancel.textContent = "Cancel";
+            cancel.onclick = () => done(null);
+            box.appendChild(cancel);
+
+            cell.appendChild(box);
+        });
+    }
+
     createScheduleSelect = function (
         profile,
         dateKey,
@@ -703,6 +762,25 @@
                 }
 
                 if (originalValue !== "12") {
+                    const floaterSite = ["Hamburg", "Richmond", "Georgetown"].includes(newWorkSite);
+                    const remaining = floaterSite
+                        ? 1
+                        : getRemainingShiftAvailability(newWorkSite, dateKey, profile.id);
+
+                    if (remaining <= 0) {
+                        // The default clinic is full. Let them pick the
+                        // clinic first instead of clearing the 12 \u2014 the
+                        // location dropdown only appears after a save.
+                        input.disabled = true;
+                        const chosen = await chooseClinicFor12(profile, dateKey, newWorkSite, cell);
+                        input.disabled = false;
+                        if (!chosen) {
+                            revert();
+                            return;
+                        }
+                        newWorkSite = chosen;
+                    }
+
                     const allowed = await confirmCapacityFor12Shift(
                         profile,
                         dateKey,
