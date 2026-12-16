@@ -84,3 +84,14 @@
   .open-shift-signup{background:linear-gradient(145deg,#1a222c,#171e27)!important;border-color:#374454!important}
   #openShiftsModal .modal-footer{background:#151b23!important;border-color:#344052!important}
 }
+/* Dec 16 2026: location obvious, less center whitespace */
+.open-shift-card{padding:12px 14px!important;margin-bottom:10px!important}
+.open-shift-head-main{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.open-shift-location{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:850}
+.open-shift-location.remote{background:#ede9fe;color:#5b21b6}
+.open-shift-location.clinic{background:#e0f2fe;color:#075985}
+.open-shift-time{font-size:13px;font-weight:800;color:#17365d}
+.open-shift-site{margin-top:0!important}
+.open-shift-claims{margin-top:9px!important;padding-top:6px!important}
+.open-shift-line{justify-content:flex-start!important;gap:14px!important;min-height:32px;padding:5px 3px!important}
+.open-shift-line .cancel-open-claim{margin-left:auto}
