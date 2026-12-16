@@ -95,3 +95,7 @@
 .open-shift-claims{margin-top:9px!important;padding-top:6px!important}
 .open-shift-line{justify-content:flex-start!important;gap:14px!important;min-height:32px;padding:5px 3px!important}
 .open-shift-line .cancel-open-claim{margin-left:auto}
+
+.open-shift-location-filter{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:11px}
+.open-shift-filter-chip{border:1px solid #d6e1ed;background:#fff;color:#52657e;padding:7px 13px;border-radius:999px;font-weight:800;font-size:12px;cursor:pointer}
+.open-shift-filter-chip.active{background:linear-gradient(115deg,#0b5d50,#087f68);border-color:#087f68;color:#fff}
