@@ -65,7 +65,7 @@ function renderPush(
       if (meta.trade_type === "critical_labs") {
         return {
           title: `New trade request from ${from}`,
-          body: `${from} wants to swap Provider On Call coverage: their ${fmtDate(meta.to_week_start)} week for your ${fmtDate(meta.from_week_start)} week.`,
+          body: `${from} wants to swap After-Hours Call coverage: their ${fmtDate(meta.to_week_start)} week for your ${fmtDate(meta.from_week_start)} week.`,
         };
       }
       return {
@@ -77,7 +77,7 @@ function renderPush(
       if (meta.trade_type === "critical_labs") {
         return {
           title: "Trade accepted",
-          body: `Provider On Call coverage was swapped: ${from} now covers the ${fmtDate(meta.to_week_start)} week and ${to} covers the ${fmtDate(meta.from_week_start)} week.`,
+          body: `After-Hours Call coverage was swapped: ${from} now covers the ${fmtDate(meta.to_week_start)} week and ${to} covers the ${fmtDate(meta.from_week_start)} week.`,
         };
       }
       return {
