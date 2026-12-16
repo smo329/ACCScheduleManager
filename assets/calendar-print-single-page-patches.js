@@ -19,7 +19,7 @@
       width:100% !important;
       min-width:0 !important;
       max-width:100% !important;
-      height:6.6in !important;
+      height:7.0in !important;
       grid-template-columns:repeat(7,minmax(0,1fr)) !important;
       grid-template-rows:.28in repeat(6,minmax(0,1fr)) !important;
       overflow:hidden !important;
@@ -53,8 +53,8 @@
     #calendarPrintModal .cal-person.extra {
       padding:0 !important;
       margin:0 !important;
-      font-size:7.5pt !important;
-      line-height:1.12 !important;
+      font-size:7pt !important;
+      line-height:1.08 !important;
       white-space:normal !important;
       overflow-wrap:anywhere !important;
     }
