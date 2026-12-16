@@ -105,11 +105,21 @@ function renderPush(
     }
     case "holiday_trade_declined":
       return { title: "Holiday trade declined", body: `${to} declined your holiday trade request.` };
-    case "additional_shift_added":
+    case "additional_shift_added": {
+      const count = Number(meta.count);
+      if (count > 1) {
+        const sites = Object.entries((meta.sites as Record<string, number>) || {})
+          .map(([site, n]) => `${site} (${n})`).join(", ");
+        return {
+          title: "New additional shifts",
+          body: `${count} shifts added${sites ? ` — ${sites}` : ""}, ${fmtDate(meta.first_date)} – ${fmtDate(meta.last_date)}. Open for signup.`,
+        };
+      }
       return {
         title: "New additional shift",
         body: `${(meta.clinic_site as string) || "A clinic"} on ${fmtDate(meta.shift_date)} — open for signup.`,
       };
+    }
     case "quarter_access_moved":
       return {
         title: "Schedule access moved",
