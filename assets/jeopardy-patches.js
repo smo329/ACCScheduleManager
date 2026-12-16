@@ -110,7 +110,7 @@
     m = document.createElement('div');
     m.id = 'jeopardyModal';
     m.className = 'modal-overlay';
-    m.innerHTML = `<div class="modal modal-wide"><div class="modal-header"><div class="modal-title">Jeopardy Call</div><button class="modal-close" type="button">×</button></div><div class="modal-body modal-scroll"><div id="jeopardyMessage" class="person-editor-message"></div><p style="color:#475569;font-size:13px;margin:0 0 12px">One backup person per day, in case somebody calls out. Only admins and the lead APP can change this. Jeopardy shows on the weekly schedule and on everybody's Calendar &amp; Print; it does not count as worked hours.</p><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button type="button" id="jeopardyPrev" class="modal-button cancel-button">← Previous</button><div id="jeopardyMonthLabel" style="font-weight:850;color:#17365d;font-size:15px;min-width:170px;text-align:center"></div><button type="button" id="jeopardyNext" class="modal-button cancel-button">Next →</button></div><div id="jeopardyGrid"></div></div><div class="modal-footer"><button class="modal-button save-button" id="jeopardySave" type="button">Save Jeopardy</button><button class="modal-button cancel-button" id="jeopardyClose" type="button">Close</button></div></div>`;
+    m.innerHTML = `<div class="modal modal-wide"><div class="modal-header"><div class="modal-title">Jeopardy Call</div><button class="modal-close" type="button">×</button></div><div class="modal-body modal-scroll"><div id="jeopardyMessage" class="person-editor-message"></div><p style="color:#475569;font-size:13px;margin:0 0 12px">One backup person per day, in case somebody calls out. Only admins and the lead APP can change this. People already scheduled to work a day are not listed for that day. Jeopardy shows on the weekly schedule and on everybody's Calendar &amp; Print; it does not count as worked hours.</p><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button type="button" id="jeopardyPrev" class="modal-button cancel-button">← Previous</button><div id="jeopardyMonthLabel" style="font-weight:850;color:#17365d;font-size:15px;min-width:170px;text-align:center"></div><button type="button" id="jeopardyNext" class="modal-button cancel-button">Next →</button></div><div id="jeopardyGrid"></div></div><div class="modal-footer"><button class="modal-button save-button" id="jeopardySave" type="button">Save Jeopardy</button><button class="modal-button cancel-button" id="jeopardyClose" type="button">Close</button></div></div>`;
     document.body.appendChild(m);
     m.querySelector('.modal-close').onclick = () => m.classList.remove('show');
     m.querySelector('#jeopardyClose').onclick = () => m.classList.remove('show');
@@ -124,6 +124,10 @@
   let toolLoaded = new Map();
   let toolPending = new Map();
   let toolBusy = new Map(); // "userId|dateKey" -> 'working' | 'leave'
+  // People already scheduled to work a day are not offered as that
+  // day's jeopardy option at all (Skyler, Dec 16 2026). The current
+  // assignee stays listed so an existing assignment is never hidden
+  // or silently changed; full-day leave still only warns.
 
   function monthRange(year, month) {
     const first = new Date(year, month, 1);
@@ -132,8 +136,9 @@
   }
 
   async function loadBusy(startKey, endKey) {
-    // Who is already working, or on full-day leave, each day — used only
-    // for the soft warning in the tool. Fails soft to no warnings.
+    // Who is already working, or on full-day leave, each day — working
+    // people are excluded from that day's options; leave only warns.
+    // Fails soft to everyone listed, no warnings.
     const busy = new Map();
     try {
       const [sRes, lRes] = await Promise.all([
@@ -210,7 +215,9 @@
       for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
         const k = keyOf(d);
         const currentId = toolPending.has(k) ? toolPending.get(k) : (toolLoaded.get(k) || '');
-        const opts = [`<option value="">— No jeopardy —</option>`].concat(people.map(p =>
+        const dayPeople = people.filter(p =>
+          p.id === currentId || toolBusy.get(`${p.id}|${k}`) !== 'working');
+        const opts = [`<option value="">— No jeopardy —</option>`].concat(dayPeople.map(p =>
           `<option value="${esc(p.id)}" ${p.id === currentId ? 'selected' : ''}>${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`)).join('');
         const warn = warningFor(currentId, k);
         cells += `<div style="border:1px solid ${k === todayKey ? '#fdba74' : '#e2e8f0'};border-radius:9px;padding:6px;min-width:0;${k === todayKey ? 'background:#fff7ed;' : ''}">
