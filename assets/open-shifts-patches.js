@@ -367,7 +367,7 @@
       <button class="modal-button cancel-button toggle-open-shift" data-id="${op.id}" data-status="${op.status}" type="button">${op.status==="published"?"Close Shift":"Reopen Shift"}</button>
       ${rows.length===0 ? `<button class="modal-button deactivate-button delete-open-shift" data-id="${op.id}" type="button">Remove Shift</button>` : ""}
     </div>` : "";
-    return `<div class="open-shift-card">
+    return `<div class="open-shift-card" data-opp-id="${op.id}">
       <div class="open-shift-card-head">
         <div class="open-shift-head-main"><div class="open-shift-date">${esc(fmtDate(op.shift_date))}</div><span class="open-shift-location ${op.clinic_site === "Remote" ? "remote" : "clinic"}">${op.clinic_site === "Remote" ? "💻 Remote" : `🏥 ${esc(op.clinic_site)}`}</span><span class="open-shift-time">${fmtHour(op.start_hour)}–${fmtHour(op.end_hour)}</span><span class="open-shift-site">${op.slot_number >= 100 ? "Added shift" : `Open Shift ${op.slot_number}`}</span>${releaseBadge()}</div>
         <div class="open-shift-meter">${covered}/${total} hours covered${op.status==="closed"?" · CLOSED":""}</div>
