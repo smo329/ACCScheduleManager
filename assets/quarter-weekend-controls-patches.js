@@ -104,7 +104,8 @@
       profile &&
       profile.active &&
       profile.role === "provider" &&
-      profile.clinic_site === "Turfland"
+      profile.clinic_site === "Turfland" &&
+      !profile.is_floater
     );
 
     const monthKeys = getPeriodMonthKeys(adminSchedulingPeriod);
