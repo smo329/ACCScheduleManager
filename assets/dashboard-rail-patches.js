@@ -128,7 +128,8 @@ function renderPersonalRail(rail){
  /* The strip now carries a My Schedule card for providers, so the
     far-right My Schedule rail card is redundant for them. Externals
     keep it: their strip has no My Schedule card. */
- const firstCard=isExternal()?`<section class="rail-card"><div class="rail-title">${esc(title)}</div><div class="rail-personal-stat">40</div><div class="rail-personal-label">weekly target hours</div><button class="rail-primary" id="railMySchedule">View ${esc(title)}</button></section>`:'';
+ /* Externals have no weekly target (Skyler, Dec 16 2026): no 40-hour card. */
+ const firstCard='';
  rail.innerHTML=`${firstCard}${isExternal()?'':pickingCardHtml()}<section class="rail-card"><div class="rail-title">Quick Actions</div><div id="railQuickActions"></div></section><section class="rail-card"><div class="rail-title">Need something?</div><div class="rail-subtle">Message the admins about scheduling, shifts, or anything else you need.</div><button class="rail-primary" id="railMessageAdmins">Message Admins</button></section>`;
  rail.querySelector('#railMySchedule')?.addEventListener('click',()=>window.openMySchedule?.());
  bindPickingCard(rail);
