@@ -873,9 +873,12 @@ function createWeeklyEmployeeRow(
     weekendCounterCell.className =
         "weekend-counter-cell";
 
+    /* Floaters are exempt from weekend counts even when
+       their primary clinic is Turfland. */
     if (
         profile.clinic_site ===
             "Turfland" &&
+        !profile.is_floater &&
         activeSchedulingPeriod
     ) {
 
