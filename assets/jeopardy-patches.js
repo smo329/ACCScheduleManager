@@ -301,4 +301,38 @@
     m.classList.add('show');
     await renderMonth();
   };
+
+  /* ---- Provider view: "My Jeopardy Call" — every day I am backup ---- */
+  window.openMyJeopardyCall = async function () {
+    const meId = (isViewAs() && window.viewAsProfile?.id) || currentUser?.id;
+    let m = document.getElementById('myJeopardyModal');
+    if (!m) {
+      m = document.createElement('div');
+      m.id = 'myJeopardyModal';
+      m.className = 'modal-overlay';
+      m.innerHTML = `<div class="modal modal-wide"><div class="modal-header"><div class="modal-title">My Jeopardy Call</div><button class="modal-close" type="button">×</button></div><div class="modal-body modal-scroll"><p style="color:#475569;font-size:13px;margin:0 0 12px">Days you are the Jeopardy Call backup — the person called if somebody calls out. Jeopardy does not count as worked hours.</p><div id="myJeopardyDays"></div></div><div class="modal-footer"><button class="modal-button cancel-button" id="myJeopardyClose" type="button">Close</button></div></div>`;
+      document.body.appendChild(m);
+      const close = () => m.classList.remove('show');
+      m.querySelector('.modal-close').onclick = close;
+      m.querySelector('#myJeopardyClose').onclick = close;
+    }
+    const box = m.querySelector('#myJeopardyDays');
+    box.innerHTML = '<p style="color:#64748b;font-size:13px">Loading…</p>';
+    m.classList.add('show');
+    try {
+      const { data, error } = await supabaseClient.from(TABLE)
+        .select('call_date').eq('user_id', meId).order('call_date', { ascending: true });
+      if (error) throw error;
+      const today = keyOf(new Date());
+      const fmt = k => localDate(k).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      const upcoming = (data || []).map(r => String(r.call_date).slice(0, 10)).filter(k => k >= today);
+      const past = (data || []).map(r => String(r.call_date).slice(0, 10)).filter(k => k < today).reverse();
+      const line = k => `<div style="display:flex;justify-content:space-between;padding:8px 3px;border-bottom:1px dashed #e5e7eb;font-size:13px"><span style="font-weight:700;color:#17365d">🃏 ${esc(fmt(k))}</span>${k === today ? '<span style="font-weight:800;color:#b45309">Today</span>' : ''}</div>`;
+      box.innerHTML =
+        (upcoming.length ? upcoming.map(line).join('') : '<p style="color:#64748b;font-size:13px">No upcoming Jeopardy Call days assigned to you.</p>') +
+        (past.length ? `<p style="color:#64748b;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:16px 0 4px">Previous days</p>` + past.map(line).join('') : '');
+    } catch (e) {
+      box.innerHTML = `<p style="color:#b91c1c;font-size:13px">Could not load your Jeopardy Call days: ${esc(e.message || e)}</p>`;
+    }
+  };
 })();
