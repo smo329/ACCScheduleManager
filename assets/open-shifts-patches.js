@@ -379,7 +379,7 @@
 
   function scheduledWorkedHours(code) {
     if (code === "12") return 12;
-    if (code === "A4") return 4;
+    if (code === "A4") return 0; // Admin day: signup allowed
     const n = Number(code);
     return Number.isFinite(n) && n >= 0 && n <= 12 ? n : 0;
   }
@@ -433,14 +433,9 @@
         .eq("schedule_date", oppResult.data.shift_date)
         .maybeSingle();
       if (schedResult.error) throw schedResult.error;
-      const adminResult = await supabaseClient
-        .from("schedule_admin_hours")
-        .select("admin_hours")
-        .eq("user_id", currentUser.id)
-        .eq("admin_date", oppResult.data.shift_date)
-        .maybeSingle();
-      const adminHours = adminResult.data ? Number(adminResult.data.admin_hours || 0) : 0;
-      const worked = scheduledWorkedHours(schedResult.data?.schedule_code || "0") + adminHours;
+      // Admin hours do not block signup (Skyler, Dec 16 2026); only
+      // scheduled clinic hours that day do.
+      const worked = scheduledWorkedHours(schedResult.data?.schedule_code || "0");
       if (worked > 0) {
         throw new Error(`Signup blocked: you are already scheduled to work ${worked} hour${worked === 1 ? "" : "s"} on ${fmtDate(oppResult.data.shift_date)}, so you cannot sign up for an additional shift that day.`);
       }
