@@ -9,9 +9,7 @@
   "use strict";
 
   const VERSION = "2026.08.14.1";
-  const PAY_PERIOD_ANCHOR = new Date(2026, 7, 9); // Aug 9, 2026
   const MS_PER_DAY = 86400000;
-  const THRESHOLD = 40;
 
   console.info(`[ACC Schedule Manager] open-shift pay-period warning loaded: ${VERSION}`);
 
@@ -26,19 +24,6 @@
 
   function fmtShortDate(date) {
     return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
-  }
-
-  function getPayPeriodForDate(key) {
-    const target = localDate(key);
-    const targetMidnight = new Date(target.getFullYear(), target.getMonth(), target.getDate());
-    const anchorMidnight = new Date(PAY_PERIOD_ANCHOR.getFullYear(), PAY_PERIOD_ANCHOR.getMonth(), PAY_PERIOD_ANCHOR.getDate());
-    const days = Math.round((targetMidnight - anchorMidnight) / MS_PER_DAY);
-    const periodIndex = Math.floor(days / 14);
-    const start = new Date(anchorMidnight);
-    start.setDate(start.getDate() + periodIndex * 14);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 13);
-    return { start, end, startKey: dateKey(start), endKey: dateKey(end) };
   }
 
   function qualifyingScheduleHours(code, leaveHours) {
@@ -86,89 +71,6 @@
       Number(data.professional_leave_hours || 0) +
       Number(data.tdl_hours || 0) +
       Number(data.holiday_hours || 0);
-  }
-
-  async function getPayPeriodStatus(shiftDate, userId) {
-    const period = getPayPeriodForDate(shiftDate);
-
-    const [scheduleResult, leaveResult, opportunityResult, adminResult] = await Promise.all([
-      supabaseClient
-        .from("schedules")
-        .select("schedule_date,schedule_code")
-        .eq("user_id", userId)
-        .gte("schedule_date", period.startKey)
-        .lte("schedule_date", period.endKey),
-      supabaseClient
-        .from("schedule_leave_hours")
-        .select("leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
-        .eq("user_id", userId)
-        .gte("leave_date", period.startKey)
-        .lte("leave_date", period.endKey),
-      supabaseClient
-        .from("open_shift_opportunities")
-        .select("id,shift_date")
-        .gte("shift_date", period.startKey)
-        .lte("shift_date", period.endKey),
-      supabaseClient
-        .from("schedule_admin_hours")
-        .select("admin_date,admin_hours")
-        .eq("user_id", userId)
-        .gte("admin_date", period.startKey)
-        .lte("admin_date", period.endKey)
-    ]);
-
-    if (scheduleResult.error) throw scheduleResult.error;
-    if (leaveResult.error) throw leaveResult.error;
-    if (adminResult.error) throw adminResult.error;
-    if (opportunityResult.error) throw opportunityResult.error;
-
-    const leaveByDate = new Map();
-    let totalLeave = 0;
-    (leaveResult.data || []).forEach(row => {
-      const leave = Number(row.vacation_hours || 0) +
-        Number(row.professional_leave_hours || 0) +
-        Number(row.tdl_hours || 0) +
-        Number(row.holiday_hours || 0);
-      leaveByDate.set(row.leave_date, leave);
-      totalLeave += leave;
-    });
-
-    let regularWorked = 0;
-    (scheduleResult.data || []).forEach(row => {
-      regularWorked += qualifyingScheduleHours(
-        row.schedule_code,
-        leaveByDate.get(row.schedule_date) || 0
-      );
-    });
-    (adminResult.data || []).forEach(row => {
-      regularWorked += Number(row.admin_hours || 0);
-    });
-
-    const opportunityIds = (opportunityResult.data || []).map(row => row.id);
-    let claimedHours = 0;
-
-    if (opportunityIds.length) {
-      const claimResult = await supabaseClient
-        .from("open_shift_claims")
-        .select("start_hour,end_hour")
-        .eq("user_id", userId)
-        .in("opportunity_id", opportunityIds);
-
-      if (claimResult.error) throw claimResult.error;
-
-      claimedHours = (claimResult.data || []).reduce(
-        (sum, row) => sum + Math.max(0, Number(row.end_hour) - Number(row.start_hour)),
-        0
-      );
-    }
-
-    return {
-      period,
-      totalLeave,
-      regularWorked,
-      claimedHours,
-      qualifyingHours: regularWorked + claimedHours
-    };
   }
 
   function ensureWarningElement(box) {
@@ -303,7 +205,7 @@
     /*
      * Replace the original claim button handler so the checks run
      * immediately before the insert: a same-day working day blocks the
-     * signup outright, and any leave in the pay period prompts for
+     * signup outright, and leave scheduled that same day prompts for
      * confirmation before the claim is inserted.
      */
     button.onclick = async function (event) {
@@ -376,13 +278,12 @@
           return;
         }
 
-        // Leave in the pay period does not block, but must be confirmed:
-        // additional hours below the 40-hour qualifying threshold may
-        // not be paid at the additional rate.
-        const periodStatus = await getPayPeriodStatus(shiftDate, currentUser.id);
-        if (periodStatus.totalLeave > 0) {
-          const periodLabel = `${fmtShortDate(periodStatus.period.start)}–${fmtShortDate(periodStatus.period.end)}`;
-          const ok = confirm(`You have ${periodStatus.totalLeave} leave hour${periodStatus.totalLeave === 1 ? "" : "s"} in the pay period ${periodLabel}. Additional hours below the 40-hour qualifying threshold may not be paid at the additional rate. Do you want to continue with this signup?`);
+        // Leave scheduled on the shift day itself warns but does not
+        // block (Skyler, Dec 16 2026). Leave elsewhere in the pay
+        // period no longer matters.
+        const sameDayLeave = await getSameDayLeave(shiftDate, currentUser.id);
+        if (sameDayLeave > 0) {
+          const ok = confirm(`You have ${sameDayLeave} leave hour${sameDayLeave === 1 ? "" : "s"} scheduled on ${fmtShortDate(localDate(shiftDate))}. Do you want to continue with this signup?`);
           if (!ok) return;
         }
       } catch (checkError) {
