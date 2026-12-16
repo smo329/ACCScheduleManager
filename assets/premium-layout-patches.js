@@ -15,7 +15,7 @@ function openSidebar(){closeUserMenu();if(window.innerWidth>900)return;document.
 function invoke(fn){closeSidebar();try{fn?.()}catch(e){console.warn(e)}}
 function actions(){
  const common=[
-  {section:'Scheduling',id:'navSchedule',icon:'▦',label:'Schedule',run:()=>document.querySelector('.schedule-header')?.scrollIntoView({behavior:'smooth',block:'start'})},
+  {section:'Scheduling',id:'navSchedule',icon:'▦',label:'Schedule',show:!isExternal(),run:()=>document.querySelector('.schedule-header')?.scrollIntoView({behavior:'smooth',block:'start'})},
   {section:'Scheduling',id:'navMySchedule',icon:'◫',label:isExternal()?'My Additional Shifts':'My Schedule',show:isProvider()||isExternal(),run:()=>window.openMySchedule?.()},
   {section:'Scheduling',id:'navAdditional',icon:'＋',label:'Additional Shifts',show:isAdmin()||isProvider()||isExternal(),run:()=>window.openOpenShifts?.()},
   // Calendar & Print was previously appended to the sidebar by calendar-print-patches.js
