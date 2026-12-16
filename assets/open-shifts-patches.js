@@ -1,7 +1,10 @@
 /*
  * ACC Schedule Manager - Open Shifts workflow
- * Admins publish remaining 12-hour opportunities; providers may claim
- * non-overlapping blocks between 8 AM and 8 PM, minimum 2 hours.
+ * Admins publish remaining 12-hour opportunities and can manually add
+ * extra shifts (Turfland / Fountain Court / Remote) on selected days;
+ * providers may claim non-overlapping blocks, minimum 2 hours.
+ * Remote shifts (typically 6-10 PM) may be claimed on a day the
+ * provider already works; clinic shifts may not.
  */
 (function () {
   "use strict";
@@ -102,6 +105,26 @@
       .open-shift-builder-count input[type=number]{width:64px;padding:6px;border:1px solid #cbd5e1;border-radius:5px;font-size:14px}
       .open-shift-builder-count input[type=number]:disabled{opacity:.5}
       .open-shift-empty{padding:24px;text-align:center;color:#64748b}
+      .open-shift-manual{border:1px solid #dbeafe;background:#f8fbff;border-radius:10px;padding:14px;margin-bottom:16px}
+      .open-shift-manual h3{margin:0 0 4px;color:#17365d;font-size:15px}
+      .open-shift-manual .manual-help{font-size:12px;color:#64748b;margin-bottom:10px}
+      .open-shift-manual-grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;align-items:end;margin-bottom:10px}
+      .open-shift-manual-grid label{display:block;font-size:10px;font-weight:700;color:#64748b;margin-bottom:3px}
+      .open-shift-manual-grid select,.open-shift-manual-grid input{width:100%;min-height:38px;border:1px solid #cbd5e1;border-radius:5px;background:white;padding:6px;box-sizing:border-box}
+      .manual-cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+      .manual-cal-title{font-weight:800;color:#17365d;font-size:13px}
+      .manual-cal-nav{display:flex;gap:6px}
+      .manual-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+      .manual-cal-dow{font-size:10px;font-weight:800;color:#64748b;text-align:center;padding:2px 0}
+      .manual-cal-day{position:relative;border:1px solid #dbe3ee;background:white;border-radius:7px;min-height:38px;font-size:12px;font-weight:700;color:#334155;cursor:pointer;padding:4px 0 8px}
+      .manual-cal-day:hover{border-color:#93c5fd}
+      .manual-cal-day.selected{background:#17365d;color:white;border-color:#17365d}
+      .manual-cal-day.outside{opacity:.35;cursor:default;background:#f8fafc}
+      .manual-cal-day .manual-dot{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:#f59e0b}
+      .manual-cal-day.selected .manual-dot{background:#fbbf24}
+      .open-shift-manual-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+      .manual-selected-count{font-size:12px;color:#475569;font-weight:700}
+      @media(max-width:760px){.open-shift-manual-grid{grid-template-columns:1fr 1fr}}
       .open-shift-error{background:#fee2e2;color:#991b1b;padding:10px;border-radius:6px;margin-bottom:10px;display:none}
       .open-shift-success{background:#dcfce7;color:#166534;padding:10px;border-radius:6px;margin-bottom:10px;display:none}
       @media(max-width:760px){
@@ -283,7 +306,7 @@
     </div>` : "";
     return `<div class="open-shift-card">
       <div class="open-shift-card-head">
-        <div><div class="open-shift-date">${esc(fmtDate(op.shift_date))}</div><div class="open-shift-site">${esc(op.clinic_site)} · Open Shift ${op.slot_number} · ${fmtHour(op.start_hour)}–${fmtHour(op.end_hour)}</div></div>
+        <div><div class="open-shift-date">${esc(fmtDate(op.shift_date))}</div><div class="open-shift-site">${esc(op.clinic_site)} · ${op.slot_number >= 100 ? "Added shift" : `Open Shift ${op.slot_number}`} · ${fmtHour(op.start_hour)}–${fmtHour(op.end_hour)}</div></div>
         <div class="open-shift-meter">${covered}/${total} hours covered${op.status==="closed"?" · CLOSED":""}</div>
       </div>
       <div class="open-shift-claims">${lines.join("")}</div>${adminActions}
@@ -341,10 +364,36 @@
       // already scheduled to work.
       const oppResult = await supabaseClient
         .from("open_shift_opportunities")
-        .select("shift_date")
+        .select("shift_date,clinic_site")
         .eq("id", box.dataset.opp)
         .single();
       if (oppResult.error) throw oppResult.error;
+      if (oppResult.data.clinic_site === "Remote") {
+        // Remote evening shifts may be claimed on a day already
+        // worked; the only guard is overlapping another additional
+        // shift claimed that day.
+        const myClaims = await supabaseClient
+          .from("open_shift_claims")
+          .select("opportunity_id,start_hour,end_hour")
+          .eq("user_id", currentUser.id);
+        if (myClaims.error) throw myClaims.error;
+        const claimRows = myClaims.data || [];
+        if (claimRows.length) {
+          const oppRows = await supabaseClient
+            .from("open_shift_opportunities")
+            .select("id,shift_date,clinic_site")
+            .in("id", claimRows.map(c => c.opportunity_id))
+            .eq("shift_date", oppResult.data.shift_date);
+          if (oppRows.error) throw oppRows.error;
+          const sameDayIds = new Set((oppRows.data || []).map(o => o.id));
+          const overlap = claimRows.find(c =>
+            sameDayIds.has(c.opportunity_id) &&
+            c.start_hour < end && start < c.end_hour);
+          if (overlap) {
+            throw new Error(`Signup blocked: this overlaps another additional shift you already claimed on ${fmtDate(oppResult.data.shift_date)} (${fmtHour(overlap.start_hour)}–${fmtHour(overlap.end_hour)}).`);
+          }
+        }
+      } else {
       const schedResult = await supabaseClient
         .from("schedules")
         .select("schedule_code")
@@ -362,6 +411,7 @@
       const worked = scheduledWorkedHours(schedResult.data?.schedule_code || "0") + adminHours;
       if (worked > 0) {
         throw new Error(`Signup blocked: you are already scheduled to work ${worked} hour${worked === 1 ? "" : "s"} on ${fmtDate(oppResult.data.shift_date)}, so you cannot sign up for an additional shift that day.`);
+      }
       }
       const {error} = await supabaseClient.from("open_shift_claims").insert({
         opportunity_id: box.dataset.opp,
@@ -442,6 +492,189 @@
     return candidates;
   }
 
+  /* ---- Manual extra shifts (admin) ----
+   * Extra coverage beyond remaining capacity, including Remote
+   * evening shifts. Manual shifts use slot numbers from 101 up so
+   * they never collide with remaining-shift slots (1..capacity)
+   * under the (period, date, site, slot) unique constraint. */
+  const MANUAL_SITES = ["Turfland", "Fountain Court", "Remote"];
+  const manualState = {
+    periodId: null,
+    site: "Remote",
+    startHour: 18,
+    endHour: 22,
+    qty: 1,
+    monthOffset: 0,
+    selected: new Set()
+  };
+  let manualExisting = [];
+
+  function dateKeyOf(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  async function fetchExistingOpportunities(periodId) {
+    const { data, error } = await supabaseClient
+      .from("open_shift_opportunities")
+      .select("shift_date,clinic_site,slot_number,status")
+      .eq("period_id", periodId);
+    if (error) throw error;
+    return data || [];
+  }
+
+  function periodMonths(period) {
+    const months = [];
+    const cursor = localDate(period.period_start);
+    cursor.setDate(1);
+    const end = localDate(period.period_end);
+    while (cursor <= end) {
+      months.push(new Date(cursor));
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    return months;
+  }
+
+  function manualFormHtml(period) {
+    const months = periodMonths(period);
+    manualState.monthOffset = Math.max(0, Math.min(months.length - 1, manualState.monthOffset));
+    const monthStart = months[manualState.monthOffset];
+    const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(monthStart);
+    const publishedAtSite = new Set(
+      manualExisting
+        .filter(o => o.status === "published" && o.clinic_site === manualState.site)
+        .map(o => o.shift_date)
+    );
+    const gridStart = new Date(monthStart);
+    gridStart.setDate(gridStart.getDate() - gridStart.getDay());
+    let cells = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
+      .map(d => `<div class="manual-cal-dow">${d}</div>`).join("");
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart);
+      d.setDate(d.getDate() + i);
+      const key = dateKeyOf(d);
+      const inMonth = d.getMonth() === monthStart.getMonth();
+      const inPeriod = key >= period.period_start && key <= period.period_end;
+      if (!inMonth) {
+        cells += `<div class="manual-cal-day outside">${d.getDate()}</div>`;
+      } else if (!inPeriod) {
+        cells += `<div class="manual-cal-day outside" title="Outside this quarter">${d.getDate()}</div>`;
+      } else {
+        const selected = manualState.selected.has(key) ? " selected" : "";
+        const dot = publishedAtSite.has(key) ? `<span class="manual-dot" title="Already has a published ${esc(manualState.site)} shift"></span>` : "";
+        cells += `<button type="button" class="manual-cal-day${selected}" data-date="${key}">${d.getDate()}${dot}</button>`;
+      }
+    }
+    const siteOptions = MANUAL_SITES
+      .map(site => `<option value="${site}" ${site === manualState.site ? "selected" : ""}>${site}</option>`)
+      .join("");
+    return `
+      <div class="open-shift-manual">
+        <h3>Add shifts manually</h3>
+        <div class="manual-help">Extra coverage beyond the remaining shifts below, or Remote evening shifts. Pick a location and time window, click the days, then add. A dot means that day already has a published shift at the chosen location.</div>
+        <div class="open-shift-manual-grid">
+          <div><label for="manualSite">Location</label><select id="manualSite">${siteOptions}</select></div>
+          <div><label for="manualStart">Start</label><select id="manualStart">${options(0, 22, manualState.startHour)}</select></div>
+          <div><label for="manualEnd">End</label><select id="manualEnd">${options(2, 24, manualState.endHour)}</select></div>
+          <div><label for="manualQty">How many per day?</label><input id="manualQty" type="number" min="1" max="10" value="${manualState.qty}"></div>
+        </div>
+        <div class="manual-cal-head">
+          <span class="manual-cal-title">${esc(monthLabel)}</span>
+          <span class="manual-cal-nav">
+            <button id="manualPrevMonth" class="modal-button cancel-button" type="button" ${manualState.monthOffset === 0 ? "disabled" : ""}>← Prev</button>
+            <button id="manualNextMonth" class="modal-button cancel-button" type="button" ${manualState.monthOffset >= months.length - 1 ? "disabled" : ""}>Next →</button>
+          </span>
+        </div>
+        <div class="manual-cal-grid">${cells}</div>
+        <div class="open-shift-manual-actions">
+          <button id="manualAddShifts" class="modal-button save-button" type="button">Add Shifts</button>
+          <button id="manualClearDays" class="modal-button cancel-button" type="button">Clear Days</button>
+          <span class="manual-selected-count" id="manualSelectedCount">${manualState.selected.size} day${manualState.selected.size === 1 ? "" : "s"} selected</span>
+        </div>
+      </div>`;
+  }
+
+  function wireManualForm(periodId) {
+    const site = document.getElementById("manualSite");
+    const start = document.getElementById("manualStart");
+    const end = document.getElementById("manualEnd");
+    const qty = document.getElementById("manualQty");
+    if (!site) return;
+    site.onchange = () => {
+      manualState.site = site.value;
+      if (site.value === "Remote") {
+        manualState.startHour = 18;
+        manualState.endHour = 22;
+      } else {
+        manualState.startHour = 8;
+        manualState.endHour = 20;
+      }
+      renderBuild();
+    };
+    start.onchange = () => { manualState.startHour = Number(start.value); };
+    end.onchange = () => { manualState.endHour = Number(end.value); };
+    qty.onchange = () => {
+      const n = parseInt(qty.value, 10);
+      manualState.qty = Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 1;
+      qty.value = manualState.qty;
+    };
+    document.getElementById("manualPrevMonth").onclick = () => { manualState.monthOffset--; renderBuild(); };
+    document.getElementById("manualNextMonth").onclick = () => { manualState.monthOffset++; renderBuild(); };
+    document.querySelectorAll(".manual-cal-day[data-date]").forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.date;
+        if (manualState.selected.has(key)) manualState.selected.delete(key);
+        else manualState.selected.add(key);
+        btn.classList.toggle("selected");
+        const count = document.getElementById("manualSelectedCount");
+        if (count) count.textContent = `${manualState.selected.size} day${manualState.selected.size === 1 ? "" : "s"} selected`;
+      };
+    });
+    document.getElementById("manualClearDays").onclick = () => {
+      manualState.selected.clear();
+      renderBuild();
+    };
+    document.getElementById("manualAddShifts").onclick = () => addManualShifts(periodId);
+  }
+
+  function nextManualSlot(dateKey, site) {
+    let max = 100;
+    manualExisting.forEach(o => {
+      if (o.shift_date === dateKey && o.clinic_site === site) {
+        max = Math.max(max, Number(o.slot_number) || 0);
+      }
+    });
+    return max + 1;
+  }
+
+  async function addManualShifts(periodId) {
+    const { site, startHour, endHour, qty, selected } = manualState;
+    if (!selected.size) return setMessage("error", "Click at least one day on the calendar first.");
+    if (endHour - startHour < 2) return setMessage("error", "The time window must be at least 2 hours.");
+    const rows = [];
+    [...selected].sort().forEach(dateKey => {
+      let slot = nextManualSlot(dateKey, site);
+      for (let i = 0; i < qty; i++) {
+        rows.push({
+          period_id: periodId,
+          shift_date: dateKey,
+          clinic_site: site,
+          slot_number: slot++,
+          start_hour: startHour,
+          end_hour: endHour,
+          status: "published",
+          created_by: currentUser.id
+        });
+      }
+    });
+    const { error } = await supabaseClient.from("open_shift_opportunities").insert(rows);
+    if (error) return setMessage("error", error.message);
+    setMessage("success", `${rows.length} ${site} shift${rows.length === 1 ? "" : "s"} added (${fmtHour(startHour)}–${fmtHour(endHour)}).`);
+    manualState.selected.clear();
+    currentTab = "published";
+    renderTabs();
+    await renderPublished();
+  }
+
   async function renderBuild() {
     if (!isAdmin()) { currentTab="published"; renderTabs(); return renderPublished(); }
     const content=document.getElementById("openShiftContent");
@@ -449,8 +682,23 @@
     if(!content||!periodId)return;
     content.innerHTML=`<div class="open-shift-empty">Calculating remaining shifts...</div>`;
     try{
-      const candidates=await buildCandidates(periodId);
-      if(!candidates.length){content.innerHTML=`<div class="open-shift-empty">No unpublished remaining shifts were found for this quarter.</div>`;return;}
+      const period=periodList().find(p=>p.id===periodId);
+      const [candidates,existing]=await Promise.all([
+        buildCandidates(periodId),
+        fetchExistingOpportunities(periodId)
+      ]);
+      manualExisting=existing;
+      if(manualState.periodId!==periodId){
+        manualState.periodId=periodId;
+        manualState.selected.clear();
+        manualState.monthOffset=0;
+      }
+      const manualHtml=period?manualFormHtml(period):"";
+      if(!candidates.length){
+        content.innerHTML=manualHtml+`<div class="open-shift-empty">No unpublished remaining shifts were found for this quarter.</div>`;
+        wireManualForm(periodId);
+        return;
+      }
       // Group by date + clinic (Oct 21 2026): buildCandidates emits one row per
       // remaining slot, so a day/clinic with 3 open slots appeared 3 times
       // (Open Shift 1, 2, 3). Grouping keeps one row per day/clinic, and the
@@ -463,7 +711,7 @@
         if(!groupByKey.has(key)){const g={shift_date:c.shift_date,clinic_site:c.clinic_site,capacity:c.capacity,scheduled:c.scheduled,candidates:[]};groupByKey.set(key,g);groups.push(g);}
         groupByKey.get(key).candidates.push(c);
       });
-      content.innerHTML=`
+      content.innerHTML=manualHtml+`
         <div style="margin-bottom:10px;color:#475569;font-size:12px;">Select a day/clinic, then choose how many of its open shifts to publish. Published shifts become immediately visible for signup.</div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px;"><button id="selectAllOpenCandidates" class="modal-button cancel-button" type="button">Select All</button><button id="clearOpenCandidates" class="modal-button cancel-button" type="button">Clear</button><button id="publishOpenCandidates" class="modal-button save-button" type="button">Publish Selected Shifts</button></div>
         <div>${groups.map((g,gi)=>`<div class="open-shift-builder-row"><input type="checkbox" class="open-candidate" data-group="${gi}"><span><strong>${esc(fmtDate(g.shift_date))}</strong><br><span style="color:#64748b">${g.scheduled} scheduled / ${g.capacity} capacity · ${g.candidates.length} open shift${g.candidates.length===1?"":"s"} available</span></span><span class="builder-site">${esc(g.clinic_site)}</span><span class="open-shift-builder-count"><label>How many? <input type="number" class="open-candidate-count" data-group="${gi}" min="1" max="${g.candidates.length}" value="${g.candidates.length}" disabled></label></span></div>`).join("")}</div>`;
@@ -472,6 +720,7 @@
       document.getElementById("selectAllOpenCandidates").onclick=()=>{document.querySelectorAll(".open-candidate").forEach(box=>{box.checked=true;const count=document.querySelector(`.open-candidate-count[data-group="${box.dataset.group}"]`);if(count){count.value=count.max;count.disabled=false;}});};
       document.getElementById("clearOpenCandidates").onclick=()=>{document.querySelectorAll(".open-candidate").forEach(box=>{box.checked=false;const count=document.querySelector(`.open-candidate-count[data-group="${box.dataset.group}"]`);if(count)count.disabled=true;});};
       document.getElementById("publishOpenCandidates").onclick=()=>publishCandidates(groups,periodId);
+      wireManualForm(periodId);
     }catch(e){console.error(e);setMessage("error",e.message||"Unable to build remaining shifts.");}
   }
 
