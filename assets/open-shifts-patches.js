@@ -456,16 +456,21 @@
   async function buildCandidates(periodId) {
     const period = periodList().find(p=>p.id===periodId);
     if (!period) return [];
-    const [{data:schedules,error:sErr},{data:capacities,error:cErr},{data:existing,error:oErr}] = await Promise.all([
+    const [{data:schedules,error:sErr},{data:capacities,error:cErr},{data:existing,error:oErr},{data:leaveRows,error:lErr}] = await Promise.all([
       supabaseClient.from("schedules").select("user_id,schedule_date,schedule_code,work_site").gte("schedule_date",period.period_start).lte("schedule_date",period.period_end),
       supabaseClient.from("clinic_capacity").select("clinic_site,capacity_date,shift_capacity").gte("capacity_date",period.period_start).lte("capacity_date",period.period_end),
-      supabaseClient.from("open_shift_opportunities").select("shift_date,clinic_site,slot_number").eq("period_id",periodId)
+      supabaseClient.from("open_shift_opportunities").select("shift_date,clinic_site,slot_number").eq("period_id",periodId),
+      supabaseClient.from("schedule_leave_hours").select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours").gte("leave_date",period.period_start).lte("leave_date",period.period_end)
     ]);
-    if (sErr) throw sErr; if (cErr) throw cErr; if (oErr) throw oErr;
+    if (sErr) throw sErr; if (cErr) throw cErr; if (oErr) throw oErr; if (lErr) throw lErr;
+    const leaveMap = new Map((leaveRows||[]).map(x=>[`${x.user_id}|${x.leave_date}`,Number(x.vacation_hours||0)+Number(x.professional_leave_hours||0)+Number(x.tdl_hours||0)+Number(x.holiday_hours||0)]));
     const pmap = new Map((typeof profiles !== "undefined" ? profiles : []).map(p=>[p.id,p]));
     const counts = new Map();
     (schedules||[]).forEach(s=>{
-      if (s.schedule_code !== "12") return;
+      // Any worked hours fill a slot (Skyler, Dec 16 2026),
+      // unless the person is on full-day (12h) leave that day.
+      if (!(Number(s.schedule_code) > 0)) return;
+      if ((leaveMap.get(`${s.user_id}|${s.schedule_date}`)||0) >= 12) return;
       const profile = pmap.get(s.user_id);
       const site = s.work_site || profile?.clinic_site;
       if (!site) return;
