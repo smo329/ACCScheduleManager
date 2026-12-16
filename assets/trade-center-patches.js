@@ -101,7 +101,9 @@
     if (error) throw error;
     const person = personById(userId);
     return (data || [])
-      .filter(r => isWorked(r.schedule_code))
+      // Legacy Admin (A4) days are not tradeable: Admin hours stay
+      // with the person on their original date, like leave.
+      .filter(r => isWorked(r.schedule_code) && r.schedule_code !== 'A4')
       .map(r => ({
         date: r.schedule_date,
         code: r.schedule_code,
@@ -296,6 +298,23 @@
     } catch (_) {}
     return true;
   }
+  function isHolidayPartial(userId, dateKey, code) {
+    const n = Number(code);
+    if (!Number.isFinite(n) || n <= 0 || n >= 12) return false;
+    try {
+      return typeof window.holidayPrefillFor === 'function' && Boolean(window.holidayPrefillFor(userId, dateKey));
+    } catch (_) { return false; }
+  }
+  // Each person confirms the hours for the day THEY receive, but only
+  // when the trade involves a non-holiday partial and the day they
+  // receive is not itself a holiday partial (holiday 8s stay 8, even
+  // in a mixed trade against a non-holiday partial).
+  function needsConfirm(receivedHolderId, receivedDate, receivedCode, otherUserId, otherDate, otherCode) {
+    const involvesPartial =
+      isNonHolidayPartial(receivedHolderId, receivedDate, receivedCode) ||
+      isNonHolidayPartial(otherUserId, otherDate, otherCode);
+    return involvesPartial && !isHolidayPartial(receivedHolderId, receivedDate, receivedCode);
+  }
   let tradeCache = [];
 
   async function actOnTrade(id, action) {
@@ -305,8 +324,8 @@
         const t = tradeCache.find(x => x.id === id);
         let confirmed = null;
         if (t && t.trade_type === 'regular_shift' &&
-            (isNonHolidayPartial(t.from_user_id, t.from_date, t.from_code) ||
-             isNonHolidayPartial(t.to_user_id, t.to_date, t.to_code))) {
+            needsConfirm(t.from_user_id, t.from_date, t.from_code,
+                         t.to_user_id, t.to_date, t.to_code)) {
           const answer = window.prompt(
             `This trade involves a partial day. Confirm the hours you will work on ${fmtDate(t.from_date)} (1–12):`,
             String(Number(t.from_code) || 12));
@@ -442,14 +461,14 @@
       const theirDay = theirDays[Number(theirDaySel.value)];
       const wrapEl = wrap.querySelector('#tradeConfirmWrap');
       const needs = myDay && theirDay &&
-        (isNonHolidayPartial(me(), myDay.date, myDay.code) ||
-         isNonHolidayPartial(personSel.value, theirDay.date, theirDay.code));
+        needsConfirm(personSel.value, theirDay.date, theirDay.code,
+                     me(), myDay.date, myDay.code);
       wrapEl.style.display = needs ? '' : 'none';
       if (needs) {
         wrap.querySelector('#tradeConfirmLabel').textContent =
           `Hours you will work on ${fmtDate(theirDay.date)}`;
         const input = wrap.querySelector('#tradeConfirmHours');
-        if (!input.value) input.value = Number(theirDay.code) || 12;
+        input.value = Number(theirDay.code) || 12;
       }
     };
     periodSel.onchange = fillDays;
@@ -476,8 +495,8 @@
         return;
       }
       let confirmedCode = null;
-      if (isNonHolidayPartial(me(), myDay.date, myDay.code) ||
-          isNonHolidayPartial(personId, theirDay.date, theirDay.code)) {
+      if (needsConfirm(personId, theirDay.date, theirDay.code,
+                       me(), myDay.date, myDay.code)) {
         const hrs = Number(wrap.querySelector('#tradeConfirmHours')?.value);
         if (!Number.isFinite(hrs) || hrs <= 0 || hrs > 12) {
           setErr('Confirm the hours you will work on their day (1–12).');
