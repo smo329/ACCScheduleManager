@@ -313,16 +313,40 @@
     </div>`;
   }
 
+  let locationFilter = "All";
+  let publishedCache = null;
+
+  function renderPublishedList() {
+    const content = document.getElementById("openShiftContent");
+    if (!content || !publishedCache) return;
+    const {opps, claims} = publishedCache;
+    const visible = isAdmin() ? opps : opps.filter(o=>o.status==="published");
+    const locations = ["All", ...new Set(visible.map(o=>o.clinic_site))];
+    if (!locations.includes(locationFilter)) locationFilter = "All";
+    const shown = locationFilter === "All" ? visible : visible.filter(o=>o.clinic_site===locationFilter);
+    const filterBar = `<div class="open-shift-location-filter">${locations.map(loc => {
+      const count = loc === "All" ? visible.length : visible.filter(o=>o.clinic_site===loc).length;
+      const label = loc === "Remote" ? "💻 Remote" : loc === "All" ? "All locations" : `🏥 ${esc(loc)}`;
+      return `<button type="button" class="open-shift-filter-chip ${locationFilter===loc?"active":""}" data-location="${esc(loc)}">${label} (${count})</button>`;
+    }).join("")}</div>`;
+    content.innerHTML = filterBar + (shown.length
+      ? shown.map(o=>publishedCard(o,claims)).join("")
+      : `<div class="open-shift-empty">No ${locationFilter==="All"?"":esc(locationFilter)+" "}shifts are published for this quarter.</div>`);
+    content.querySelectorAll(".open-shift-filter-chip").forEach(btn => btn.onclick = () => {
+      locationFilter = btn.dataset.location;
+      renderPublishedList();
+    });
+    wirePublishedActions();
+  }
+
   async function renderPublished() {
     const content = document.getElementById("openShiftContent");
     const periodId = document.getElementById("openShiftPeriodSelect")?.value;
     if (!content || !periodId) return;
     content.innerHTML = `<div class="open-shift-empty">Loading open shifts...</div>`;
     try {
-      const {opps, claims} = await fetchOpenShiftData(periodId, isAdmin());
-      const visible = isAdmin() ? opps : opps.filter(o=>o.status==="published");
-      content.innerHTML = visible.length ? visible.map(o=>publishedCard(o,claims)).join("") : `<div class="open-shift-empty">No open shifts are published for this quarter.</div>`;
-      wirePublishedActions();
+      publishedCache = await fetchOpenShiftData(periodId, isAdmin());
+      renderPublishedList();
     } catch (e) {
       console.error(e); setMessage("error", e.message || "Unable to load open shifts.");
     }
