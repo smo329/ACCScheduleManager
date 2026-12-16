@@ -1514,7 +1514,8 @@ async function renderQuarterDashboard() {
 
                     if (
                         profile.clinic_site !==
-                            "Turfland"
+                            "Turfland" ||
+                        profile.is_floater
                     ) {
                         dashboardHtml +=
                             `
@@ -2505,6 +2506,7 @@ function renderWorkflowPanel() {
         currentProfile.role !== "admin" &&
         currentProfile.clinic_site ===
             "Turfland" &&
+        !currentProfile.is_floater &&
         activeSchedulingPeriod
             ? weekendMonthKeys
                 .map(
@@ -3451,11 +3453,14 @@ async function submitQuarter() {
         ) || null;
 
     /* Weekend targets only exist for Turfland: the weekend
-       count itself returns 0 for every other clinic. */
+       count itself returns 0 for every other clinic.
+       Floaters are exempt from weekend counts even when
+       their primary clinic is Turfland. */
     let weekendShort = [];
 
     if (
-        holderClinic === "Turfland"
+        holderClinic === "Turfland" &&
+        !currentProfile.is_floater
     ) {
 
         const targetByMonth = new Map(
@@ -4104,7 +4109,8 @@ async function submitQuarter() {
         "totals 40 credited hours";
 
     if (
-        holderClinic === "Turfland"
+        holderClinic === "Turfland" &&
+        !currentProfile.is_floater
     ) {
 
         confirmBody +=
