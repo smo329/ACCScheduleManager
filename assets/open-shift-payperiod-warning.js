@@ -29,7 +29,7 @@
   function qualifyingScheduleHours(code, leaveHours) {
     const leave = Math.max(0, Number(leaveHours || 0));
     if (code === "12") return Math.max(0, 12 - leave);
-    if (code === "A4") return 4;
+    if (code === "A4") return 0; // Admin day: signup allowed (Skyler, Dec 16 2026)
     const n = Number(code);
     return Number.isFinite(n) && n >= 0 && n <= 12 ? n : 0;
   }
@@ -55,7 +55,8 @@
     if (sched.error) throw sched.error;
     const code = sched.data?.schedule_code || "0";
     const adminHours = admin.data ? Number(admin.data.admin_hours || 0) : 0;
-    return { worked: qualifyingScheduleHours(code, 0) + adminHours, code, adminHours };
+    // Admin hours do not block signup; only scheduled clinic hours do.
+    return { worked: qualifyingScheduleHours(code, 0), code, adminHours };
   }
 
   async function getSameDayLeave(shiftDate, userId) {
