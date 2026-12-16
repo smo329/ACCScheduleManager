@@ -72,7 +72,9 @@
             vacation: 0,
             professional: 0,
             tdl: 0,
-            holiday: 0
+            holiday: 0,
+            workStart: null,
+            workEnd: null
         };
     }
 
@@ -100,12 +102,14 @@
                 vacation: Number(row.vacation_hours || 0),
                 professional: Number(row.professional_leave_hours || 0),
                 tdl: Number(row.tdl_hours || 0),
-                holiday: Number(row.holiday_hours || 0)
+                holiday: Number(row.holiday_hours || 0),
+                workStart: row.work_start_minutes ?? null,
+                workEnd: row.work_end_minutes ?? null
             };
         });
     }
 
-    async function saveLeave(userId, dateKey, vacation, professional, tdl, holiday, reportError) {
+    async function saveLeave(userId, dateKey, vacation, professional, tdl, holiday, reportError, workWindow) {
         const report = typeof reportError === "function" ? reportError : showError;
         const values = [vacation, professional, tdl, holiday].map(Number);
 
@@ -140,6 +144,8 @@
                 professional_leave_hours: values[1],
                 tdl_hours: values[2],
                 holiday_hours: values[3],
+                work_start_minutes: workWindow?.start ?? null,
+                work_end_minutes: workWindow?.end ?? null,
                 updated_at: new Date().toISOString()
             }, {
                 onConflict: "user_id,leave_date"
@@ -155,7 +161,9 @@
             vacation: values[0],
             professional: values[1],
             tdl: values[2],
-            holiday: values[3]
+            holiday: values[3],
+            workStart: workWindow?.start ?? null,
+            workEnd: workWindow?.end ?? null
         };
 
         if (userId === currentUser.id) {
@@ -180,6 +188,10 @@
                     <label>TDL<input id="flexTdl" type="number" min="0" max="12" step="1"></label>
                     <label>Holiday<input id="flexHl" type="number" min="0" max="12" step="1"></label>
                 </div>
+                <div class="flex-leave-grid" style="margin-top:8px">
+                    <label>Working from (optional)<input id="flexWorkStart" type="time"></label>
+                    <label>Working to (optional)<input id="flexWorkEnd" type="time"></label>
+                </div>
                 <div id="flexLeaveTotal" class="flex-leave-total"></div>
                 <div id="flexLeaveMessage" class="flex-leave-message" style="display:none"></div>
                 <div class="flex-leave-actions">
@@ -198,6 +210,8 @@
         const pl = overlay.querySelector("#flexPl");
         const tdl = overlay.querySelector("#flexTdl");
         const hl = overlay.querySelector("#flexHl");
+        const workStart = overlay.querySelector("#flexWorkStart");
+        const workEnd = overlay.querySelector("#flexWorkEnd");
         const total = overlay.querySelector("#flexLeaveTotal");
 
         overlay.querySelector("#flexLeaveTitle").textContent =
@@ -207,6 +221,10 @@
         pl.value = l.professional;
         tdl.value = l.tdl;
         hl.value = l.holiday;
+        const toTimeValue = mins => mins == null ? "" :
+            `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+        workStart.value = toTimeValue(l.workStart);
+        workEnd.value = toTimeValue(l.workEnd);
 
         const message = overlay.querySelector("#flexLeaveMessage");
         const clearMessage = () => { if (message) { message.textContent = ""; message.style.display = "none"; } };
@@ -229,6 +247,21 @@
             () => overlay.classList.remove("show");
 
         overlay.querySelector("#flexLeaveSave").onclick = async () => {
+            const toMinutes = v => {
+                if (!v) return null;
+                const [h, m] = v.split(":").map(Number);
+                return h * 60 + m;
+            };
+            const startMins = toMinutes(workStart.value);
+            const endMins = toMinutes(workEnd.value);
+            if ((startMins === null) !== (endMins === null)) {
+                showModalMessage("Enter both working-from and working-to times, or leave both blank.");
+                return;
+            }
+            if (startMins !== null && endMins <= startMins) {
+                showModalMessage("Working-to time must be after working-from time.");
+                return;
+            }
             if (await saveLeave(
                 profile.id,
                 dateKey,
@@ -236,7 +269,8 @@
                 pl.value,
                 tdl.value,
                 hl.value,
-                showModalMessage
+                showModalMessage,
+                startMins === null ? null : { start: startMins, end: endMins }
             )) {
                 overlay.classList.remove("show");
                 renderSchedule();
@@ -549,7 +583,7 @@
 
                 const { data, error } = await supabaseClient
                     .from("schedule_leave_hours")
-                    .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
+                    .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours,work_start_minutes,work_end_minutes")
                     .gte("leave_date", startKey)
                     .lte("leave_date", endKey);
 
@@ -569,7 +603,7 @@
                 for (const period of periods) {
                     const q = await supabaseClient
                         .from("schedule_leave_hours")
-                        .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
+                        .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours,work_start_minutes,work_end_minutes")
                         .gte("leave_date", period.period_start)
                         .lte("leave_date", period.period_end);
 
