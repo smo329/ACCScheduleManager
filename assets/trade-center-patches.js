@@ -179,7 +179,9 @@
     const c = which === 'from' ? t.from_code : t.to_code;
     const s = which === 'from' ? t.from_site : t.to_site;
     const person = personById(which === 'from' ? t.from_user_id : t.to_user_id);
-    return `${fmtDate(d)} · ${codeLabel(c)} · ${siteLabel(s, person)}`;
+    const confirmed = which === 'from' ? t.to_confirmed_code : t.from_confirmed_code;
+    const base = `${fmtDate(d)} · ${codeLabel(c)} · ${siteLabel(s, person)}`;
+    return confirmed && confirmed !== c ? `${base} (confirmed ${codeLabel(confirmed)})` : base;
   }
 
   function tradeCard(t, direction) {
@@ -250,6 +252,7 @@
     incomingBox.innerHTML = '<div class="trade-empty">Loading…</div>';
     outgoingBox.innerHTML = '<div class="trade-empty">Loading…</div>';
     const trades = await loadTrades();
+    tradeCache = trades;
     const uid = me();
     const incoming = trades.filter(t => t.to_user_id === uid);
     const outgoing = trades.filter(t => t.from_user_id === uid);
@@ -282,11 +285,40 @@
     modal.querySelectorAll('[data-holiday-cancel]').forEach(b => b.onclick = () => actOnHolidayTrade(b.dataset.holidayCancel, 'cancel'));
   }
 
+  // Non-holiday partial: numeric code under 12 that is not a locked
+  // holiday prefill. Those trades reconfirm working hours (Skyler,
+  // Dec 16 2026); holiday partials stay as offered.
+  function isNonHolidayPartial(userId, dateKey, code) {
+    const n = Number(code);
+    if (!Number.isFinite(n) || n <= 0 || n >= 12) return false;
+    try {
+      if (typeof window.holidayPrefillFor === 'function' && window.holidayPrefillFor(userId, dateKey)) return false;
+    } catch (_) {}
+    return true;
+  }
+  let tradeCache = [];
+
   async function actOnTrade(id, action) {
     showMessage('', '');
     try {
       if (action === 'accept') {
-        const { data, error } = await supabaseClient.rpc('accept_trade_request', { p_trade_id: id });
+        const t = tradeCache.find(x => x.id === id);
+        let confirmed = null;
+        if (t && t.trade_type === 'regular_shift' &&
+            (isNonHolidayPartial(t.from_user_id, t.from_date, t.from_code) ||
+             isNonHolidayPartial(t.to_user_id, t.to_date, t.to_code))) {
+          const answer = window.prompt(
+            `This trade involves a partial day. Confirm the hours you will work on ${fmtDate(t.from_date)} (1–12):`,
+            String(Number(t.from_code) || 12));
+          if (answer === null) return;
+          const hrs = Number(answer);
+          if (!Number.isFinite(hrs) || hrs <= 0 || hrs > 12) {
+            showMessage('Confirmed working hours must be between 1 and 12.', 'error');
+            return;
+          }
+          confirmed = String(hrs);
+        }
+        const { data, error } = await supabaseClient.rpc('accept_trade_request', { p_trade_id: id, p_confirmed_code: confirmed });
         if (error) throw error;
         if (data && data.ok === false) { showMessage(data.error || 'This trade could no longer be accepted.', 'error'); await refreshLists(); return; }
         showMessage('Trade accepted. Both schedules have been swapped.', 'success');
@@ -359,7 +391,7 @@
       wrap.innerHTML = '<div class="trade-empty">No closed quarters yet. Regular-shift trades open once everyone in a quarter has submitted.</div>';
       return;
     }
-    wrap.innerHTML = `<div class="trade-form"><label for="tradePeriod">Closed quarter</label><select id="tradePeriod">${closed.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.period_start)} – ${esc(p.period_end)})</option>`).join('')}</select><label for="tradeMyDay">Your day (worked days in this quarter)</label><select id="tradeMyDay"><option value="">Choose a quarter first</option></select><label for="tradePerson">Trade with</label><select id="tradePerson"><option value="">Choose a person</option>${eligiblePeople().map(p => `<option value="${esc(p.id)}">${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`).join('')}</select><label for="tradeTheirDay">Their day (same week, same clinic)</label><select id="tradeTheirDay"><option value="">Choose a person first</option></select><div id="tradeProposeError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeProposeConfirm" type="button">Propose 1:1 Trade</button></div>`;
+    wrap.innerHTML = `<div class="trade-form"><label for="tradePeriod">Closed quarter</label><select id="tradePeriod">${closed.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.period_start)} – ${esc(p.period_end)})</option>`).join('')}</select><label for="tradeMyDay">Your day (worked days in this quarter)</label><select id="tradeMyDay"><option value="">Choose a quarter first</option></select><label for="tradePerson">Trade with</label><select id="tradePerson"><option value="">Choose a person</option>${eligiblePeople().map(p => `<option value="${esc(p.id)}">${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`).join('')}</select><label for="tradeTheirDay">Their day (same week, same clinic)</label><select id="tradeTheirDay"><option value="">Choose a person first</option></select><div id="tradeConfirmWrap" style="display:none"><label for="tradeConfirmHours" id="tradeConfirmLabel">Hours you will work</label><input id="tradeConfirmHours" type="number" min="1" max="12" step="0.5"><p style="color:#64748b;font-size:12px;margin:0 0 12px">This trade involves a partial day, so confirm your working hours for the day you are taking. Leave stays on its original date — adjust it separately if needed. They will confirm their own hours when they accept.</p></div><div id="tradeProposeError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeProposeConfirm" type="button">Propose 1:1 Trade</button></div>`;
     const periodSel = wrap.querySelector('#tradePeriod');
     const myDaySel = wrap.querySelector('#tradeMyDay');
     const personSel = wrap.querySelector('#tradePerson');
@@ -405,9 +437,25 @@
         theirDaySel.innerHTML = '<option value="">Could not load their days</option>';
       }
     };
+    const updateConfirm = () => {
+      const myDay = myDays[Number(myDaySel.value)];
+      const theirDay = theirDays[Number(theirDaySel.value)];
+      const wrapEl = wrap.querySelector('#tradeConfirmWrap');
+      const needs = myDay && theirDay &&
+        (isNonHolidayPartial(me(), myDay.date, myDay.code) ||
+         isNonHolidayPartial(personSel.value, theirDay.date, theirDay.code));
+      wrapEl.style.display = needs ? '' : 'none';
+      if (needs) {
+        wrap.querySelector('#tradeConfirmLabel').textContent =
+          `Hours you will work on ${fmtDate(theirDay.date)}`;
+        const input = wrap.querySelector('#tradeConfirmHours');
+        if (!input.value) input.value = Number(theirDay.code) || 12;
+      }
+    };
     periodSel.onchange = fillDays;
-    personSel.onchange = fillTheirDays;
-    myDaySel.onchange = fillTheirDays;
+    personSel.onchange = async () => { await fillTheirDays(); updateConfirm(); };
+    myDaySel.onchange = async () => { await fillTheirDays(); updateConfirm(); };
+    theirDaySel.onchange = updateConfirm;
     await fillDays();
     wrap.querySelector('#tradeProposeConfirm').onclick = async () => {
       setErr('');
@@ -427,6 +475,16 @@
         setErr('This swap cannot go through — someone already works the other day.');
         return;
       }
+      let confirmedCode = null;
+      if (isNonHolidayPartial(me(), myDay.date, myDay.code) ||
+          isNonHolidayPartial(personId, theirDay.date, theirDay.code)) {
+        const hrs = Number(wrap.querySelector('#tradeConfirmHours')?.value);
+        if (!Number.isFinite(hrs) || hrs <= 0 || hrs > 12) {
+          setErr('Confirm the hours you will work on their day (1–12).');
+          return;
+        }
+        confirmedCode = String(hrs);
+      }
       try {
         const { error } = await supabaseClient.from(TABLE).insert({
           trade_type: 'regular_shift',
@@ -435,6 +493,7 @@
           to_user_id: personId,
           from_date: myDay.date, from_code: myDay.code, from_site: myDay.site,
           to_date: theirDay.date, to_code: theirDay.code, to_site: theirDay.site,
+          from_confirmed_code: confirmedCode,
           status: 'pending'
         });
         if (error) throw error;
