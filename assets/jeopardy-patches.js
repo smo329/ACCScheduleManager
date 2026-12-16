@@ -110,7 +110,7 @@
     m = document.createElement('div');
     m.id = 'jeopardyModal';
     m.className = 'modal-overlay';
-    m.innerHTML = `<div class="modal modal-wide"><div class="modal-header"><div class="modal-title">Jeopardy Call</div><button class="modal-close" type="button">×</button></div><div class="modal-body modal-scroll"><div id="jeopardyMessage" class="person-editor-message"></div><p style="color:#475569;font-size:13px;margin:0 0 12px">One backup person per day, in case somebody calls out. Only admins and the lead APP can change this. People already scheduled to work a day are not listed for that day. Jeopardy shows on the weekly schedule and on everybody's Calendar &amp; Print; it does not count as worked hours.</p><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button type="button" id="jeopardyPrev" class="modal-button cancel-button">← Previous</button><div id="jeopardyMonthLabel" style="font-weight:850;color:#17365d;font-size:15px;min-width:170px;text-align:center"></div><button type="button" id="jeopardyNext" class="modal-button cancel-button">Next →</button></div><div id="jeopardyGrid"></div></div><div class="modal-footer"><button class="modal-button save-button" id="jeopardySave" type="button">Save Jeopardy</button><button class="modal-button cancel-button" id="jeopardyClose" type="button">Close</button></div></div>`;
+    m.innerHTML = `<div class="modal modal-wide"><div class="modal-header"><div class="modal-title">Jeopardy Call</div><button class="modal-close" type="button">×</button></div><div class="modal-body modal-scroll"><div id="jeopardyMessage" class="person-editor-message"></div><p style="color:#475569;font-size:13px;margin:0 0 12px">One backup person per day, in case somebody calls out. Only admins and the lead APP can change this. People already scheduled to work a day are not listed for that day. Jeopardy shows on the weekly schedule and on everybody's Calendar &amp; Print; it does not count as worked hours.</p><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button type="button" id="jeopardyPrev" class="modal-button cancel-button">← Previous</button><div id="jeopardyMonthLabel" style="font-weight:850;color:#17365d;font-size:15px;min-width:170px;text-align:center"></div><button type="button" id="jeopardyNext" class="modal-button cancel-button">Next →</button></div><div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap"><div id="jeopardyGrid" style="flex:1 1 520px;min-width:0"></div><div id="jeopardyCounts" style="flex:0 1 190px;min-width:160px"></div></div></div><div class="modal-footer"><button class="modal-button save-button" id="jeopardySave" type="button">Save Jeopardy</button><button class="modal-button cancel-button" id="jeopardyClose" type="button">Close</button></div></div>`;
     document.body.appendChild(m);
     m.querySelector('.modal-close').onclick = () => m.classList.remove('show');
     m.querySelector('#jeopardyClose').onclick = () => m.classList.remove('show');
@@ -174,6 +174,7 @@
     const m = ensureModal();
     const msg = m.querySelector('#jeopardyMessage');
     const grid = m.querySelector('#jeopardyGrid');
+    const countsEl = m.querySelector('#jeopardyCounts');
     const label = m.querySelector('#jeopardyMonthLabel');
     if (toolYear === null) {
       const now = new Date();
@@ -190,6 +191,26 @@
       if (state === 'working') return '⚠️ Already working this day';
       if (state === 'leave') return '⚠️ On leave this day';
       return '';
+    }
+
+    function renderCounts() {
+      // Per-person totals for the displayed month, including unsaved
+      // picks, so uneven spread is visible while assigning.
+      if (!countsEl) return;
+      const { first, last } = monthRange(toolYear, toolMonth);
+      const counts = new Map();
+      for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+        const k = keyOf(d);
+        const id = toolPending.has(k) ? toolPending.get(k) : (toolLoaded.get(k) || '');
+        if (id) counts.set(id, (counts.get(id) || 0) + 1);
+      }
+      const rows = eligiblePeople()
+        .map(p => ({ name: personName(p), n: counts.get(p.id) || 0 }))
+        .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+      const max = rows.length ? rows[0].n : 0;
+      countsEl.innerHTML = `<div style="font-weight:850;color:#17365d;font-size:13px;margin-bottom:6px">Jeopardy totals</div>` +
+        rows.map(r => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 6px;border-radius:6px;font-size:12px;${r.n === max && max > 0 ? 'background:#fff7ed;font-weight:800;color:#9a3412;' : r.n === 0 ? 'color:#94a3b8;' : 'color:#334155;'}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.name)}</span><span>${r.n}</span></div>`).join('') +
+        `<div style="font-size:11px;color:#94a3b8;margin-top:6px">This month, including unsaved picks.</div>`;
     }
 
     async function renderMonth() {
@@ -233,8 +254,10 @@
           if (val === old) toolPending.delete(date); else toolPending.set(date, val);
           const warnEl = grid.querySelector(`[data-warn="${date}"]`);
           if (warnEl) warnEl.textContent = warningFor(val, date);
+          renderCounts();
         };
       });
+      renderCounts();
     }
 
     m.querySelector('#jeopardyPrev').onclick = async () => {
