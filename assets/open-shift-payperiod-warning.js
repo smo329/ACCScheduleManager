@@ -1,7 +1,9 @@
-/*
- * ACC Schedule Manager - Open shift pay-period warning
- * Uses a repeating 14-day pay period anchored to Aug 9-Aug 22, 2026.
- * Leave hours do not count toward the 40 qualifying-work-hour threshold.
+/* ACC Schedule Manager - Additional-shift signup warnings.
+ * Skyler, Dec 16 2026: leave elsewhere in the pay period no longer
+ * matters and there is no 40-hour threshold warning. Leave scheduled
+ * on the shift day itself warns but still allows signup. Admin hours
+ * are worked hours, never leave. Same-day worked block unchanged
+ * (Remote exempt).
  */
 (function () {
   "use strict";
@@ -69,6 +71,21 @@
     const code = sched.data?.schedule_code || "0";
     const adminHours = admin.data ? Number(admin.data.admin_hours || 0) : 0;
     return { worked: qualifyingScheduleHours(code, 0) + adminHours, code, adminHours };
+  }
+
+  async function getSameDayLeave(shiftDate, userId) {
+    const { data, error } = await supabaseClient
+      .from("schedule_leave_hours")
+      .select("vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
+      .eq("user_id", userId)
+      .eq("leave_date", shiftDate)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return 0;
+    return Number(data.vacation_hours || 0) +
+      Number(data.professional_leave_hours || 0) +
+      Number(data.tdl_hours || 0) +
+      Number(data.holiday_hours || 0);
   }
 
   async function getPayPeriodStatus(shiftDate, userId) {
@@ -207,12 +224,12 @@
     const warning = ensureWarningElement(box);
 
     if (!opportunityId || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
-      warning.textContent = "Unable to calculate the pay-period warning for this selection.";
+      warning.textContent = "Unable to check your schedule for this day.";
       warning.className = "open-shift-pay-warning warning";
       return;
     }
 
-    warning.textContent = "Checking pay-period hours…";
+    warning.textContent = "Checking your schedule for this day…";
     warning.className = "open-shift-pay-warning";
 
     try {
@@ -224,7 +241,6 @@
 
       if (opportunityResult.error) throw opportunityResult.error;
 
-      const status = await getPayPeriodStatus(opportunityResult.data.shift_date, currentUser.id);
 
       // Same-day block, shown in the signup box before any click: an
       // additional shift cannot be claimed on a day the employee is
@@ -247,32 +263,22 @@
       const claimBtn = box.querySelector(".claim-open-shift");
       if (claimBtn) claimBtn.disabled = false;
 
-      const selectedHours = end - start;
-      const remainingTo40 = Math.max(0, THRESHOLD - status.qualifyingHours);
-      const belowThreshold = Math.min(selectedHours, remainingTo40);
-      const beyondThreshold = Math.max(0, selectedHours - belowThreshold);
-      const periodLabel = `${fmtShortDate(status.period.start)}–${fmtShortDate(status.period.end)}`;
-
-      if (status.totalLeave > 0 && belowThreshold > 0) {
+      const sameDayLeave = await getSameDayLeave(opportunityResult.data.shift_date, currentUser.id);
+      if (sameDayLeave > 0) {
+        warning.style.display = "";
         warning.className = "open-shift-pay-warning warning";
-        warning.innerHTML = `<strong>Additional-rate warning:</strong> Pay period ${periodLabel}. ` +
-          `You currently have ${status.qualifyingHours} qualifying worked hour${status.qualifyingHours === 1 ? "" : "s"} and ${status.totalLeave} leave hour${status.totalLeave === 1 ? "" : "s"}. ` +
-          `${belowThreshold} hour${belowThreshold === 1 ? "" : "s"} of this ${selectedHours}-hour signup fall below the 40-hour qualifying threshold` +
-          (beyondThreshold > 0 ? `; the remaining ${beyondThreshold} hour${beyondThreshold === 1 ? "" : "s"} are beyond 40.` : ".") +
-          ` This is a scheduling warning, not a payroll guarantee.`;
-      } else if (status.totalLeave > 0) {
-        warning.className = "open-shift-pay-warning good";
-        warning.innerHTML = `<strong>Pay-period check:</strong> ${periodLabel}. You have ${status.totalLeave} leave hour${status.totalLeave === 1 ? "" : "s"}, but your current qualifying worked hours are already ${status.qualifyingHours}. All ${selectedHours} selected hour${selectedHours === 1 ? "" : "s"} are beyond the 40-hour threshold based on the current schedule.`;
+        warning.innerHTML = `<strong>Leave scheduled:</strong> You have ${sameDayLeave} leave hour${sameDayLeave === 1 ? "" : "s"} scheduled on ${fmtShortDate(localDate(opportunityResult.data.shift_date))}. You can still sign up for this shift if you want to.`;
       } else {
-        warning.className = "open-shift-pay-warning good";
-        warning.innerHTML = `<strong>Pay-period check:</strong> ${periodLabel}. No leave is currently recorded in this pay period. Current qualifying worked hours: ${status.qualifyingHours}.`;
+        warning.style.display = "none";
+        warning.textContent = "";
       }
 
       box.dataset.payWarningReady = "true";
     } catch (error) {
-      console.error("Unable to calculate open-shift pay-period warning:", error);
+      console.error("Unable to check same-day leave for open shift:", error);
       warning.className = "open-shift-pay-warning warning";
-      warning.textContent = "Pay-period hours could not be checked. You may still sign up, but verify your qualifying hours before relying on the additional rate.";
+      warning.style.display = "";
+      warning.textContent = "Your schedule for this day could not be checked. You may still sign up.";
       box.dataset.payWarningReady = "error";
     }
   }
