@@ -159,8 +159,16 @@ function renderDashboardStrip(){
      In view-as mode the strip mirrors the viewed provider's strip, so
      the card stays; the modal itself is read-only while viewing as. */
   {icon:'🌙',label:'My After-Hours Call',value:'View',sub:'Your coverage weeks',run:()=>window.openMyCriticalLabs?.()},
-  {icon:'🔔',label:'Notifications',value:'Open',sub:'Scheduling alerts',run:()=>window.openNotificationCenter?.()}
+  {icon:'🃏',label:'My Jeopardy Call',value:'View',sub:'Your backup days',run:()=>window.openMyJeopardyCall?.()}
  ];
+ /* Turfland providers keep a fifth card slot: the holiday patch turns
+    a Notifications-labeled card into My Holidays, so keep that slot
+    for them (5 cards). Fountain Court providers get Jeopardy instead
+    of Notifications — the bell already opens notifications. */
+ try{
+  const clinic=(window.viewAsActive&&window.viewAsProfile)?window.viewAsProfile.clinic_site:currentProfile?.clinic_site;
+  if(clinic==='Turfland')cards.push({icon:'🔔',label:'Notifications',value:'Open',sub:'Scheduling alerts',run:()=>window.openNotificationCenter?.()});
+ }catch(_){}
  if(window.viewAsActive&&window.viewAsProfile){
   let targetName='Unknown';
   try{targetName=(typeof getProfileName==='function'?getProfileName(window.viewAsProfile):`${window.viewAsProfile.first_name||''} ${window.viewAsProfile.last_name||''}`.trim())||'Unknown'}catch(_){}
