@@ -107,6 +107,64 @@ function installStyles(){
   document.head.appendChild(s);
 }
 
+/* External workers: the main dashboard is Additional Shifts, not the
+   provider schedule (Skyler, Dec 16 2026). Hide the schedule sections
+   and show available + claimed additional shifts inline. */
+let externalHomeLoadedAt = 0;
+function externalHome(){
+  if(role()!=='external')return;
+  ['.schedule-header','#quarterNavigator','#permissionNotice','#workflowPanel','.clinic-grid','.legend','#jeopardyStrip'].forEach(sel=>{
+    document.querySelectorAll(sel).forEach(el=>{el.style.display='none';});
+  });
+  let panel=document.getElementById('externalShiftHome');
+  if(!panel){
+    panel=document.createElement('section');
+    panel.id='externalShiftHome';
+    panel.innerHTML=`<div style="background:#fff;border:1px solid #dbe4f0;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(15,35,70,.07)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div><div style="font-size:16px;font-weight:850;color:#14345f">Available Additional Shifts</div>
+        <div style="font-size:12px;color:#738196;margin-top:2px">Upcoming shifts you can sign up for.</div></div>
+        <button type="button" id="externalHomeBrowse" class="modal-button save-button">Browse &amp; Sign Up</button>
+      </div>
+      <div id="externalHomeList" style="margin-top:10px"><p style="color:#64748b;font-size:13px">Loading shifts…</p></div>
+    </div>`;
+    const strip=document.getElementById('accDashboardStrip');
+    if(strip&&strip.parentNode)strip.parentNode.insertBefore(panel,strip.nextSibling);
+    else document.querySelector('.main-content')?.appendChild(panel);
+    panel.querySelector('#externalHomeBrowse').onclick=()=>window.openOpenShifts?.();
+  }
+  if(Date.now()-externalHomeLoadedAt<30000)return;
+  externalHomeLoadedAt=Date.now();
+  loadExternalHome(panel).catch(e=>console.warn('External home load failed:',e));
+}
+async function loadExternalHome(panel){
+  const list=panel.querySelector('#externalHomeList');
+  const today=new Date();const todayKey=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+  const [oppRes,claimRes]=await Promise.all([
+    supabaseClient.from('open_shift_opportunities').select('id,shift_date,clinic_site,start_hour,end_hour,status').eq('status','published').gte('shift_date',todayKey).order('shift_date',{ascending:true}).limit(200),
+    supabaseClient.from('open_shift_claims').select('opportunity_id,start_hour,end_hour').eq('user_id',currentUser.id)
+  ]);
+  if(oppRes.error)throw oppRes.error;
+  const opps=oppRes.data||[];
+  const myClaims=claimRes.data||[];
+  const claimedIds=new Set(myClaims.map(c=>c.opportunity_id));
+  const fmtHour=h=>{const n=Number(h);if(n===12)return '12 PM';if(n===24||n===0)return '12 AM';return n<12?`${n} AM`:`${n-12} PM`;};
+  const fmtDate=k=>{const[y,m,d]=String(k).slice(0,10).split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});};
+  const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const mine=opps.filter(o=>claimedIds.has(o.id));
+  const available=opps.filter(o=>!claimedIds.has(o.id)).slice(0,12);
+  const row=(o,tag)=>`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 3px;border-bottom:1px dashed #e5e7eb;font-size:13px">
+      <span style="font-weight:800;color:#17365d">${esc(fmtDate(o.shift_date))}</span>
+      <span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:850;${o.clinic_site==='Remote'?'background:#ede9fe;color:#5b21b6':'background:#e0f2fe;color:#075985'}">${o.clinic_site==='Remote'?'💻 Remote':'🏥 '+esc(o.clinic_site)}</span>
+      <span style="font-weight:700;color:#334155">${fmtHour(o.start_hour)}–${fmtHour(o.end_hour)}</span>
+      ${tag?`<span style="margin-left:auto;font-weight:800;color:#166534">${tag}</span>`:''}
+    </div>`;
+  list.innerHTML=
+    (mine.length?`<p style="font-size:12px;font-weight:850;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:6px 0 2px">Your signups</p>`+mine.map(o=>row(o,'✓ Signed up')).join(''):'')+
+    (available.length?`<p style="font-size:12px;font-weight:850;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:12px 0 2px">Available</p>`+available.map(o=>row(o,'')).join('')
+      :'<p style="color:#64748b;font-size:13px">No upcoming additional shifts are published right now.</p>');
+}
+
 function apply(){
   // In read-only view-as mode the dashboard strip starts with an
   // "Acting as" card, not the Weeks card improveCards() assumes is
@@ -116,7 +174,7 @@ function apply(){
   // Skip the whole pass in view mode; the strip keeps its original
   // premium-layout labels, and the Acting as card keeps working.
   if(window.viewAsActive)return;
-  installStyles();cleanTopbar();improveCards();
+  installStyles();cleanTopbar();improveCards();externalHome();
 }
 
 setTimeout(apply,0);
