@@ -921,19 +921,17 @@
 
             const entry = getScheduleEntry(profile.id, dateKey);
 
-            /* A code "12" counts unless the person is on
-               full-day leave. Any code "8" counts too: the
-               person worked 8 hours that day, no matter where
-               any leave hours land. Only a code "8" on a
-               full-day-leave day (12 leave hours) does not
-               count — that person is out. */
+            /* Any worked hours count as a filled slot
+               (Skyler, Dec 16 2026 — extends the Dec 9
+               code-8 rule to 6, 10, any partial), no matter
+               where any leave hours land. Only a worked code
+               on a full-day-leave day (12 leave hours) does
+               not count — that person is out. */
             const leave = totalLeave(profile.id, dateKey);
-            const isTwelve =
-                entry.code === "12" && leave < 12;
-            const isCountedEight =
-                entry.code === "8" && leave < 12;
+            const countsAsFilled =
+                Number(entry.code) > 0 && leave < 12;
 
-            if (!isTwelve && !isCountedEight) {
+            if (!countsAsFilled) {
                 return;
             }
 
