@@ -359,7 +359,7 @@
       wrap.innerHTML = '<div class="trade-empty">No closed quarters yet. Regular-shift trades open once everyone in a quarter has submitted.</div>';
       return;
     }
-    wrap.innerHTML = `<div class="trade-form"><label for="tradePeriod">Closed quarter</label><select id="tradePeriod">${closed.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.period_start)} – ${esc(p.period_end)})</option>`).join('')}</select><label for="tradeMyDay">Your day (worked days in this quarter)</label><select id="tradeMyDay"><option value="">Choose a quarter first</option></select><label for="tradePerson">Trade with</label><select id="tradePerson"><option value="">Choose a person</option>${eligiblePeople().map(p => `<option value="${esc(p.id)}">${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`).join('')}</select><label for="tradeTheirDay">Their day (worked days in this quarter)</label><select id="tradeTheirDay"><option value="">Choose a person first</option></select><div id="tradeProposeError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeProposeConfirm" type="button">Propose 1:1 Trade</button></div>`;
+    wrap.innerHTML = `<div class="trade-form"><label for="tradePeriod">Closed quarter</label><select id="tradePeriod">${closed.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.period_start)} – ${esc(p.period_end)})</option>`).join('')}</select><label for="tradeMyDay">Your day (worked days in this quarter)</label><select id="tradeMyDay"><option value="">Choose a quarter first</option></select><label for="tradePerson">Trade with</label><select id="tradePerson"><option value="">Choose a person</option>${eligiblePeople().map(p => `<option value="${esc(p.id)}">${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`).join('')}</select><label for="tradeTheirDay">Their day (same week as your day)</label><select id="tradeTheirDay"><option value="">Choose a person first</option></select><div id="tradeProposeError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeProposeConfirm" type="button">Propose 1:1 Trade</button></div>`;
     const periodSel = wrap.querySelector('#tradePeriod');
     const myDaySel = wrap.querySelector('#tradeMyDay');
     const personSel = wrap.querySelector('#tradePerson');
@@ -381,15 +381,25 @@
       }
       await fillTheirDays();
     };
+    // Trades must stay within one Sunday–Saturday week (Skyler,
+    // Dec 16 2026), so their-day choices filter to your day's week.
+    const weekStartKey = dateKey => {
+      const d = new Date(dateKey + 'T12:00:00');
+      d.setDate(d.getDate() - d.getDay());
+      return d.toISOString().slice(0, 10);
+    };
     const fillTheirDays = async () => {
       const period = closed.find(p => p.id === periodSel.value);
       const personId = personSel.value;
+      const myDay = myDays[Number(myDaySel.value)];
       if (!period || !personId) { theirDaySel.innerHTML = '<option value="">Choose a person first</option>'; theirDays = []; return; }
+      if (!myDay) { theirDaySel.innerHTML = '<option value="">Choose your day first</option>'; theirDays = []; return; }
       try {
-        theirDays = await loadWorkedDays(personId, period);
+        const all = await loadWorkedDays(personId, period);
+        theirDays = all.filter(d => weekStartKey(d.date) === weekStartKey(myDay.date));
         theirDaySel.innerHTML = theirDays.length
           ? '<option value="">Choose their day</option>' + theirDays.map((d, i) => `<option value="${i}">${esc(d.label)}</option>`).join('')
-          : '<option value="">No worked days in this quarter</option>';
+          : '<option value="">No worked days that week</option>';
       } catch (e) {
         console.warn('Trade day load failed:', e);
         theirDaySel.innerHTML = '<option value="">Could not load their days</option>';
@@ -397,6 +407,7 @@
     };
     periodSel.onchange = fillDays;
     personSel.onchange = fillTheirDays;
+    myDaySel.onchange = fillTheirDays;
     await fillDays();
     wrap.querySelector('#tradeProposeConfirm').onclick = async () => {
       setErr('');
@@ -406,6 +417,7 @@
       const personId = personSel.value;
       if (!period || !myDay || !theirDay || !personId) { setErr('Choose a quarter, your day, a person, and their day.'); return; }
       if (myDay.date === theirDay.date) { setErr('A swap needs two different dates — you cannot trade a day with itself.'); return; }
+      if (weekStartKey(myDay.date) !== weekStartKey(theirDay.date)) { setErr('Trades must be within the same week.'); return; }
       // Conflict check (re-checked authoritatively by the accept RPC):
       // neither person may already work the other person's day.
       const myOnTheirDate = myDays.find(d => d.date === theirDay.date);
