@@ -67,6 +67,69 @@
     return typeof allSchedulingPeriods !== "undefined" ? allSchedulingPeriods : [];
   }
 
+  /* Provider-first week (Skyler, Dec 16 2026): a quarter's additional
+     shifts are providers-only until Skyler starts the 7-day countdown
+     in Build/Publish; after it runs out, external workers can see,
+     claim, and are notified. Mid-quarter adds after release open to
+     everyone immediately. Enforced in the database (RLS + claim
+     guard); this is the admin control + status badge. */
+  let releaseState = { periodId: null, releaseAt: undefined };
+  async function fetchRelease(periodId) {
+    try {
+      const { data, error } = await supabaseClient.from("scheduling_periods")
+        .select("external_release_at").eq("id", periodId).maybeSingle();
+      if (error) throw error;
+      releaseState = { periodId, releaseAt: data?.external_release_at || null };
+    } catch (_) {
+      releaseState = { periodId, releaseAt: undefined };
+    }
+    return releaseState.releaseAt;
+  }
+  function releaseBadge() {
+    if (!isAdmin() || releaseState.releaseAt === undefined) return "";
+    if (!releaseState.releaseAt) return `<span class="open-shift-location" style="background:#fef3c7;color:#92400e">Providers only — countdown not started</span>`;
+    const when = new Date(releaseState.releaseAt);
+    if (when > new Date()) return `<span class="open-shift-location" style="background:#fef3c7;color:#92400e">Providers only until ${esc(when.toLocaleDateString("en-US",{month:"short",day:"numeric"}))}</span>`;
+    return "";
+  }
+  function releasePanelHtml() {
+    const at = releaseState.releaseAt;
+    let status, buttons = "";
+    if (at === undefined) status = "External release status unavailable.";
+    else if (!at) {
+      status = "Additional shifts this quarter are <strong>providers only</strong>. External workers cannot see or claim them yet.";
+      buttons = `<button id="startExternalCountdown" class="modal-button save-button" type="button">Start 7-day external countdown</button>
+                 <button id="openExternalNow" class="modal-button cancel-button" type="button">Open to externals now</button>`;
+    } else if (new Date(at) > new Date()) {
+      status = `Providers-only week is running. External workers get access <strong>${esc(new Date(at).toLocaleString("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}</strong>.`;
+      buttons = `<button id="openExternalNow" class="modal-button cancel-button" type="button">Open to externals now</button>`;
+    } else {
+      status = "Additional shifts this quarter are <strong>open to external workers</strong>. New shifts you add open to everyone immediately.";
+    }
+    return `<div class="open-shift-manual" style="margin-bottom:14px"><h3>External worker access</h3>
+      <div class="manual-help">${status}</div>
+      ${buttons ? `<div class="open-shift-manual-actions">${buttons}</div>` : ""}</div>`;
+  }
+  function wireReleasePanel(periodId) {
+    const setRelease = async (iso, label) => {
+      const { error } = await supabaseClient.from("scheduling_periods")
+        .update({ external_release_at: iso }).eq("id", periodId);
+      if (error) return setMessage("error", error.message);
+      setMessage("success", label);
+      await fetchRelease(periodId);
+      await renderBuild();
+    };
+    document.getElementById("startExternalCountdown")?.addEventListener("click", () => {
+      const when = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      if (!confirm(`Start the countdown? External workers get access ${when.toLocaleString()} (7 days from now).`)) return;
+      setRelease(when.toISOString(), "Countdown started — externals get access in 7 days.");
+    });
+    document.getElementById("openExternalNow")?.addEventListener("click", () => {
+      if (!confirm("Open this quarter's additional shifts to external workers right now?")) return;
+      setRelease(new Date().toISOString(), "Additional shifts are now open to external workers.");
+    });
+  }
+
   function selectedDefaultPeriodId() {
     if (typeof viewSchedulingPeriodId !== "undefined" && viewSchedulingPeriodId) return viewSchedulingPeriodId;
     if (typeof adminSchedulingPeriodId !== "undefined" && adminSchedulingPeriodId) return adminSchedulingPeriodId;
@@ -306,7 +369,7 @@
     </div>` : "";
     return `<div class="open-shift-card">
       <div class="open-shift-card-head">
-        <div class="open-shift-head-main"><div class="open-shift-date">${esc(fmtDate(op.shift_date))}</div><span class="open-shift-location ${op.clinic_site === "Remote" ? "remote" : "clinic"}">${op.clinic_site === "Remote" ? "💻 Remote" : `🏥 ${esc(op.clinic_site)}`}</span><span class="open-shift-time">${fmtHour(op.start_hour)}–${fmtHour(op.end_hour)}</span><span class="open-shift-site">${op.slot_number >= 100 ? "Added shift" : `Open Shift ${op.slot_number}`}</span></div>
+        <div class="open-shift-head-main"><div class="open-shift-date">${esc(fmtDate(op.shift_date))}</div><span class="open-shift-location ${op.clinic_site === "Remote" ? "remote" : "clinic"}">${op.clinic_site === "Remote" ? "💻 Remote" : `🏥 ${esc(op.clinic_site)}`}</span><span class="open-shift-time">${fmtHour(op.start_hour)}–${fmtHour(op.end_hour)}</span><span class="open-shift-site">${op.slot_number >= 100 ? "Added shift" : `Open Shift ${op.slot_number}`}</span>${releaseBadge()}</div>
         <div class="open-shift-meter">${covered}/${total} hours covered${op.status==="closed"?" · CLOSED":""}</div>
       </div>
       <div class="open-shift-claims">${lines.join("")}</div>${adminActions}
@@ -352,6 +415,7 @@
     const keepScroll = scroller ? scroller.scrollTop : 0;
     content.innerHTML = `<div class="open-shift-empty">Loading open shifts...</div>`;
     try {
+      await fetchRelease(periodId);
       publishedCache = await fetchOpenShiftData(periodId, isAdmin());
       renderPublishedList();
       if (scroller && keepScroll) scroller.scrollTop = keepScroll;
@@ -720,14 +784,16 @@
         fetchExistingOpportunities(periodId)
       ]);
       manualExisting=existing;
+      await fetchRelease(periodId);
       if(manualState.periodId!==periodId){
         manualState.periodId=periodId;
         manualState.selected.clear();
         manualState.monthOffset=0;
       }
-      const manualHtml=period?manualFormHtml(period):"";
+      const manualHtml=releasePanelHtml()+(period?manualFormHtml(period):"");
       if(!candidates.length){
         content.innerHTML=manualHtml+`<div class="open-shift-empty">No unpublished remaining shifts were found for this quarter.</div>`;
+        wireReleasePanel(periodId);
         wireManualForm(periodId);
         return;
       }
@@ -752,6 +818,7 @@
       document.getElementById("selectAllOpenCandidates").onclick=()=>{document.querySelectorAll(".open-candidate").forEach(box=>{box.checked=true;const count=document.querySelector(`.open-candidate-count[data-group="${box.dataset.group}"]`);if(count){count.value=count.max;count.disabled=false;}});};
       document.getElementById("clearOpenCandidates").onclick=()=>{document.querySelectorAll(".open-candidate").forEach(box=>{box.checked=false;const count=document.querySelector(`.open-candidate-count[data-group="${box.dataset.group}"]`);if(count)count.disabled=true;});};
       document.getElementById("publishOpenCandidates").onclick=()=>publishCandidates(groups,periodId);
+      wireReleasePanel(periodId);
       wireManualForm(periodId);
     }catch(e){console.error(e);setMessage("error",e.message||"Unable to build remaining shifts.");}
   }
