@@ -83,7 +83,7 @@
         .lte("schedule_date", period.endKey),
       supabaseClient
         .from("schedule_leave_hours")
-        .select("leave_date,vacation_hours,professional_leave_hours,tdl_hours")
+        .select("leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours")
         .eq("user_id", userId)
         .gte("leave_date", period.startKey)
         .lte("leave_date", period.endKey),
@@ -110,7 +110,8 @@
     (leaveResult.data || []).forEach(row => {
       const leave = Number(row.vacation_hours || 0) +
         Number(row.professional_leave_hours || 0) +
-        Number(row.tdl_hours || 0);
+        Number(row.tdl_hours || 0) +
+        Number(row.holiday_hours || 0);
       leaveByDate.set(row.leave_date, leave);
       totalLeave += leave;
     });
@@ -217,7 +218,7 @@
     try {
       const opportunityResult = await supabaseClient
         .from("open_shift_opportunities")
-        .select("shift_date")
+        .select("shift_date,clinic_site")
         .eq("id", opportunityId)
         .single();
 
@@ -229,9 +230,12 @@
       // additional shift cannot be claimed on a day the employee is
       // already scheduled to work (e.g. Oct 4, 2026, where Test Tester
       // was both scheduled staff and an additional-shift claim).
+      // Remote evening shifts are exempt: they may be claimed on a
+      // day already worked.
+      const isRemote = opportunityResult.data.clinic_site === "Remote";
       const sameDay = await getSameDayWork(opportunityResult.data.shift_date, currentUser.id);
-      box.dataset.sameDayBlocked = sameDay.worked > 0 ? "true" : "false";
-      if (sameDay.worked > 0) {
+      box.dataset.sameDayBlocked = !isRemote && sameDay.worked > 0 ? "true" : "false";
+      if (!isRemote && sameDay.worked > 0) {
         warning.className = "open-shift-pay-warning warning";
         warning.innerHTML = `<strong>Signup blocked:</strong> You are already scheduled to work ${sameDay.worked} hour${sameDay.worked === 1 ? "" : "s"} on ${fmtShortDate(localDate(opportunityResult.data.shift_date))} (${sameDay.code === "A4" ? "Admin" : sameDay.adminHours > 0 ? `${sameDay.code} + Admin` : sameDay.code}). You cannot sign up for an additional shift on a day you are already working.`;
         const claimBtn = box.querySelector(".claim-open-shift");
@@ -319,14 +323,45 @@
       try {
         const oppResult = await supabaseClient
           .from("open_shift_opportunities")
-          .select("shift_date")
+          .select("shift_date,clinic_site")
           .eq("id", box.dataset.opp)
           .single();
         if (oppResult.error) throw oppResult.error;
 
         const shiftDate = oppResult.data.shift_date;
+        const isRemote = oppResult.data.clinic_site === "Remote";
+        if (isRemote) {
+          // Remote may be claimed on a worked day; only guard is
+          // overlapping another additional shift claimed that day.
+          const myClaims = await supabaseClient
+            .from("open_shift_claims")
+            .select("opportunity_id,start_hour,end_hour")
+            .eq("user_id", currentUser.id);
+          if (myClaims.error) throw myClaims.error;
+          const claimRows = myClaims.data || [];
+          if (claimRows.length) {
+            const oppRows = await supabaseClient
+              .from("open_shift_opportunities")
+              .select("id")
+              .in("id", claimRows.map(c => c.opportunity_id))
+              .eq("shift_date", shiftDate);
+            if (oppRows.error) throw oppRows.error;
+            const sameDayIds = new Set((oppRows.data || []).map(o => o.id));
+            const overlap = claimRows.find(c =>
+              sameDayIds.has(c.opportunity_id) &&
+              c.start_hour < selectedEnd && selectedStart < c.end_hour);
+            if (overlap) {
+              const errorBox = document.getElementById("openShiftError");
+              if (errorBox) {
+                errorBox.textContent = `Signup blocked: this overlaps another additional shift you already claimed on ${fmtShortDate(localDate(shiftDate))}.`;
+                errorBox.style.display = "block";
+              }
+              return;
+            }
+          }
+        }
         const sameDay = await getSameDayWork(shiftDate, currentUser.id);
-        if (sameDay.worked > 0) {
+        if (!isRemote && sameDay.worked > 0) {
           const errorBox = document.getElementById("openShiftError");
           if (errorBox) {
             errorBox.textContent = `Signup blocked: you are already scheduled to work ${sameDay.worked} hour${sameDay.worked === 1 ? "" : "s"} on ${fmtShortDate(localDate(shiftDate))}, so you cannot sign up for an additional shift that day.`;
