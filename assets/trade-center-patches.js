@@ -43,12 +43,11 @@
   const codeLabel = code => code === 'A4' ? 'Admin' : code === '12' ? '12 hours' : `${code} hours`;
   const siteLabel = (site, person) => site || (person?.clinic_site || '—');
 
-  /* ---- Quarters: a quarter is CLOSED when it is not the active period
-   * and its end date has passed. The app has no dedicated "closed"
-   * flag: scheduling_periods carries only `active`, and weekly_locks /
-   * week_submissions are per-week / per-person, so neither defines a
-   * whole-quarter closure. This period-based definition is the closest
-   * existing one; see the build report. ---- */
+  /* ---- Quarters: a quarter is CLOSED for trades once every picker
+   * has submitted — every active provider with a pick order has
+   * closed_at set and is not open. Non-picker access rows (manager /
+   * staff / admin, null pick order) never submit and don't block.
+   * Quarters entirely in the past drop off the list. ---- */
   async function loadPeriods() {
     try {
       if (Array.isArray(allSchedulingPeriods) && allSchedulingPeriods.length) return allSchedulingPeriods;
@@ -60,7 +59,29 @@
     } catch (_) {}
     return [];
   }
-  const isClosedPeriod = p => Boolean(p && !p.active && p.period_end && String(p.period_end).slice(0, 10) < todayKey());
+  async function loadClosedPeriods(periods) {
+    try {
+      const { data, error } = await supabaseClient
+        .from('scheduling_period_access')
+        .select('period_id,user_id,is_open,closed_at,pick_order');
+      if (error) return [];
+      const pickerIds = new Set((profiles || [])
+        .filter(p => p.active && p.role === 'provider')
+        .map(p => p.id));
+      const byPeriod = new Map();
+      (data || []).forEach(row => {
+        if (row.pick_order === null || row.pick_order === undefined) return;
+        if (!pickerIds.has(row.user_id)) return;
+        if (!byPeriod.has(row.period_id)) byPeriod.set(row.period_id, []);
+        byPeriod.get(row.period_id).push(row);
+      });
+      return (periods || []).filter(p => {
+        if (!p.period_end || String(p.period_end).slice(0, 10) < todayKey()) return false;
+        const rows = byPeriod.get(p.id) || [];
+        return rows.length > 0 && rows.every(r => !r.is_open && r.closed_at);
+      }).sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
+    } catch (_) { return []; }
+  }
 
   function eligiblePeople() {
     try {
@@ -333,9 +354,9 @@
     if (!wrap) return;
     wrap.innerHTML = '<div class="trade-empty">Loading closed quarters…</div>';
     const periods = await loadPeriods();
-    const closed = periods.filter(isClosedPeriod).sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
+    const closed = await loadClosedPeriods(periods);
     if (!closed.length) {
-      wrap.innerHTML = '<div class="trade-empty">No closed quarters yet. Regular-shift trades open only once an entire quarter is closed.</div>';
+      wrap.innerHTML = '<div class="trade-empty">No closed quarters yet. Regular-shift trades open once everyone in a quarter has submitted.</div>';
       return;
     }
     wrap.innerHTML = `<div class="trade-form"><label for="tradePeriod">Closed quarter</label><select id="tradePeriod">${closed.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.period_start)} – ${esc(p.period_end)})</option>`).join('')}</select><label for="tradeMyDay">Your day (worked days in this quarter)</label><select id="tradeMyDay"><option value="">Choose a quarter first</option></select><label for="tradePerson">Trade with</label><select id="tradePerson"><option value="">Choose a person</option>${eligiblePeople().map(p => `<option value="${esc(p.id)}">${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`).join('')}</select><label for="tradeTheirDay">Their day (worked days in this quarter)</label><select id="tradeTheirDay"><option value="">Choose a person first</option></select><div id="tradeProposeError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeProposeConfirm" type="button">Propose 1:1 Trade</button></div>`;
