@@ -319,6 +319,10 @@
   function renderPublishedList() {
     const content = document.getElementById("openShiftContent");
     if (!content || !publishedCache) return;
+    // Keep the list where the person left it (e.g. after signing up
+    // for a shift far down the list) instead of jumping to the top.
+    const scroller = content.closest(".modal-body");
+    const keepScroll = scroller ? scroller.scrollTop : 0;
     const {opps, claims} = publishedCache;
     const visible = isAdmin() ? opps : opps.filter(o=>o.status==="published");
     const locations = ["All", ...new Set(visible.map(o=>o.clinic_site))];
@@ -337,16 +341,20 @@
       renderPublishedList();
     });
     wirePublishedActions();
+    if (scroller && keepScroll) scroller.scrollTop = keepScroll;
   }
 
   async function renderPublished() {
     const content = document.getElementById("openShiftContent");
     const periodId = document.getElementById("openShiftPeriodSelect")?.value;
     if (!content || !periodId) return;
+    const scroller = content.closest(".modal-body");
+    const keepScroll = scroller ? scroller.scrollTop : 0;
     content.innerHTML = `<div class="open-shift-empty">Loading open shifts...</div>`;
     try {
       publishedCache = await fetchOpenShiftData(periodId, isAdmin());
       renderPublishedList();
+      if (scroller && keepScroll) scroller.scrollTop = keepScroll;
     } catch (e) {
       console.error(e); setMessage("error", e.message || "Unable to load open shifts.");
     }
