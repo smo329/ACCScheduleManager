@@ -306,7 +306,7 @@
     </div>` : "";
     return `<div class="open-shift-card">
       <div class="open-shift-card-head">
-        <div><div class="open-shift-date">${esc(fmtDate(op.shift_date))}</div><div class="open-shift-site">${esc(op.clinic_site)} · ${op.slot_number >= 100 ? "Added shift" : `Open Shift ${op.slot_number}`} · ${fmtHour(op.start_hour)}–${fmtHour(op.end_hour)}</div></div>
+        <div class="open-shift-head-main"><div class="open-shift-date">${esc(fmtDate(op.shift_date))}</div><span class="open-shift-location ${op.clinic_site === "Remote" ? "remote" : "clinic"}">${op.clinic_site === "Remote" ? "💻 Remote" : `🏥 ${esc(op.clinic_site)}`}</span><span class="open-shift-time">${fmtHour(op.start_hour)}–${fmtHour(op.end_hour)}</span><span class="open-shift-site">${op.slot_number >= 100 ? "Added shift" : `Open Shift ${op.slot_number}`}</span></div>
         <div class="open-shift-meter">${covered}/${total} hours covered${op.status==="closed"?" · CLOSED":""}</div>
       </div>
       <div class="open-shift-claims">${lines.join("")}</div>${adminActions}
