@@ -3868,19 +3868,18 @@ async function submitQuarter() {
                             return false;
                         }
 
-                        /* A code "12" always counts. Any code
-                           "8" counts too: the person worked 8
-                           hours that day, no matter where any
-                           leave hours land. Only a code "8" on a
-                           full-day-leave day (12 leave hours)
-                           does not count — that person is out. */
-                        const isTwelve =
-                            row.schedule_code ===
-                                "12";
-
-                        const isCountedEight =
-                            row.schedule_code ===
-                                "8" &&
+                        /* Any worked hours count as a
+                           filled slot (Skyler, Dec 16 2026 —
+                           extends the Dec 9 code-8 rule to
+                           any partial), no matter where any
+                           leave hours land. Only a worked
+                           code on a full-day-leave day (12
+                           leave hours) does not count — that
+                           person is out. */
+                        const countsAsFilled =
+                            Number(
+                                row.schedule_code
+                            ) > 0 &&
                             (
                                 leaveByUserDate.get(
                                     row.user_id +
@@ -3890,8 +3889,7 @@ async function submitQuarter() {
                             ) < 12;
 
                         if (
-                            !isTwelve &&
-                            !isCountedEight
+                            !countsAsFilled
                         ) {
 
                             return false;
