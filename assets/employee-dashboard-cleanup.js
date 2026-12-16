@@ -63,20 +63,13 @@ function improveCards(){
       if(sub)sub.textContent='Tap to view your coverage weeks';
     }
     if(cards[3]){
-      /* The holiday patch turns this card into My Holidays for Turfland
-         providers and runs after the strip rebuild but before this pass,
-         so a card already labeled My Holidays must be left alone —
-         forcing it back to Notifications would undo that swap. */
+      /* Fourth provider card is My Jeopardy Call. A fifth card, when
+         present (Turfland), is My Holidays and is left alone. */
       const label=cards[3].querySelector('.acc-stat-label');
-      if(!label || label.textContent.trim()!=='My Holidays'){
-        const icon=cards[3].querySelector('.acc-stat-icon');
-        const value=cards[3].querySelector('.acc-stat-value');
+      if(label && label.textContent.trim()==='My Jeopardy Call'){
+        actionCard(cards[3],()=>window.openMyJeopardyCall?.(),'Open My Jeopardy Call');
         const sub=cards[3].querySelector('.acc-stat-sub');
-        if(icon)icon.textContent='🔔';
-        if(label)label.textContent='Notifications';
-        if(value)value.textContent='View';
-        if(sub)sub.textContent='Scheduling alerts';
-        actionCard(cards[3],()=>window.openNotificationCenter?.(),'Open notifications');
+        if(sub)sub.textContent='Tap to view your backup days';
       }
     }
   } else {
