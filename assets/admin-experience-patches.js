@@ -230,8 +230,8 @@
   }
 })();
 (function () {
-  if (!document.querySelector('script[src="assets/quarter-weekend-controls-patches.js?v=20261117-1"]')) {
-    const script = document.createElement("script"); script.src = "assets/quarter-weekend-controls-patches.js?v=20261117-1"; script.defer = false; document.body.appendChild(script);
+  if (!document.querySelector('script[src="assets/quarter-weekend-controls-patches.js?v=20261216-1"]')) {
+    const script = document.createElement("script"); script.src = "assets/quarter-weekend-controls-patches.js?v=20261216-1"; script.defer = false; document.body.appendChild(script);
   }
 })();
 (function () {
