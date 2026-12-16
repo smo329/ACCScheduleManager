@@ -230,8 +230,14 @@
   }
 
   let augmenting = false;
+  let augmentQueued = false;
   async function augmentExternalSignups() {
-    if (!isExternal() || augmenting) return;
+    if (!isExternal()) return;
+    // A refresh during an in-flight augment replaces the cards; the
+    // observer call for the new cards must not be dropped, or the new
+    // list never gets signup controls until the dialog is reopened
+    // (Skyler, Dec 16 2026).
+    if (augmenting) { augmentQueued = true; return; }
     const modal = document.getElementById("openShiftsModal");
     if (!modal?.classList.contains("show")) return;
     const periodId = document.getElementById("openShiftPeriodSelect")?.value;
@@ -241,8 +247,9 @@
     augmenting = true;
     try {
       const { opps, claims } = await fetchExternalShiftData(periodId);
+      const oppById = new Map(opps.map(o => [o.id, o]));
       cards.forEach((card, index) => {
-        const op = opps[index];
+        const op = oppById.get(card.dataset.oppId) || opps[index];
         if (!op || card.querySelector(".external-shift-signups")) return;
 
         const gaps = gapsFor(op, claims).filter(g => g[1] - g[0] >= 2);
@@ -309,6 +316,10 @@
       console.error("Unable to add external shift signup controls:", error);
     } finally {
       augmenting = false;
+      if (augmentQueued) {
+        augmentQueued = false;
+        setTimeout(augmentExternalSignups, 0);
+      }
     }
   }
 
