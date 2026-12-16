@@ -6,7 +6,7 @@
     if(document.getElementById('employeeDashboardCleanupScript'))return;
     const s=document.createElement('script');
     s.id='employeeDashboardCleanupScript';
-    s.src='assets/employee-dashboard-cleanup.js?v=20261215-1';
+    s.src='assets/employee-dashboard-cleanup.js?v=20261216-1';
     document.body.appendChild(s);
   }
 
