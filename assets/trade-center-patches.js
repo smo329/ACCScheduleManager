@@ -86,7 +86,7 @@
   function eligiblePeople() {
     try {
       return (profiles || [])
-        .filter(p => p.active && (p.role === 'provider' || p.role === 'manager' || p.role === 'medical_director') && p.id !== me())
+        .filter(p => p.active && p.role === 'provider' && p.id !== me())
         .slice().sort((a, b) => personName(a).localeCompare(personName(b)));
     } catch (_) { return []; }
   }
@@ -359,7 +359,7 @@
       wrap.innerHTML = '<div class="trade-empty">No closed quarters yet. Regular-shift trades open once everyone in a quarter has submitted.</div>';
       return;
     }
-    wrap.innerHTML = `<div class="trade-form"><label for="tradePeriod">Closed quarter</label><select id="tradePeriod">${closed.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.period_start)} – ${esc(p.period_end)})</option>`).join('')}</select><label for="tradeMyDay">Your day (worked days in this quarter)</label><select id="tradeMyDay"><option value="">Choose a quarter first</option></select><label for="tradePerson">Trade with</label><select id="tradePerson"><option value="">Choose a person</option>${eligiblePeople().map(p => `<option value="${esc(p.id)}">${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`).join('')}</select><label for="tradeTheirDay">Their day (same week as your day)</label><select id="tradeTheirDay"><option value="">Choose a person first</option></select><div id="tradeProposeError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeProposeConfirm" type="button">Propose 1:1 Trade</button></div>`;
+    wrap.innerHTML = `<div class="trade-form"><label for="tradePeriod">Closed quarter</label><select id="tradePeriod">${closed.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.period_start)} – ${esc(p.period_end)})</option>`).join('')}</select><label for="tradeMyDay">Your day (worked days in this quarter)</label><select id="tradeMyDay"><option value="">Choose a quarter first</option></select><label for="tradePerson">Trade with</label><select id="tradePerson"><option value="">Choose a person</option>${eligiblePeople().map(p => `<option value="${esc(p.id)}">${esc(personName(p))} (${esc(p.clinic_site || '')})</option>`).join('')}</select><label for="tradeTheirDay">Their day (same week, same clinic)</label><select id="tradeTheirDay"><option value="">Choose a person first</option></select><div id="tradeProposeError" class="trade-message error" style="display:none"></div><button class="modal-button save-button" id="tradeProposeConfirm" type="button">Propose 1:1 Trade</button></div>`;
     const periodSel = wrap.querySelector('#tradePeriod');
     const myDaySel = wrap.querySelector('#tradeMyDay');
     const personSel = wrap.querySelector('#tradePerson');
@@ -396,10 +396,10 @@
       if (!myDay) { theirDaySel.innerHTML = '<option value="">Choose your day first</option>'; theirDays = []; return; }
       try {
         const all = await loadWorkedDays(personId, period);
-        theirDays = all.filter(d => weekStartKey(d.date) === weekStartKey(myDay.date));
+        theirDays = all.filter(d => weekStartKey(d.date) === weekStartKey(myDay.date) && d.site === myDay.site);
         theirDaySel.innerHTML = theirDays.length
           ? '<option value="">Choose their day</option>' + theirDays.map((d, i) => `<option value="${i}">${esc(d.label)}</option>`).join('')
-          : '<option value="">No worked days that week</option>';
+          : '<option value="">No worked days that week at that clinic</option>';
       } catch (e) {
         console.warn('Trade day load failed:', e);
         theirDaySel.innerHTML = '<option value="">Could not load their days</option>';
@@ -418,6 +418,7 @@
       if (!period || !myDay || !theirDay || !personId) { setErr('Choose a quarter, your day, a person, and their day.'); return; }
       if (myDay.date === theirDay.date) { setErr('A swap needs two different dates — you cannot trade a day with itself.'); return; }
       if (weekStartKey(myDay.date) !== weekStartKey(theirDay.date)) { setErr('Trades must be within the same week.'); return; }
+      if (myDay.site !== theirDay.site) { setErr('Trades must be for the same clinic — a Turfland shift for a Turfland shift, Fountain Court for Fountain Court.'); return; }
       // Conflict check (re-checked authoritatively by the accept RPC):
       // neither person may already work the other person's day.
       const myOnTheirDate = myDays.find(d => d.date === theirDay.date);
