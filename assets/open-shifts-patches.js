@@ -548,10 +548,10 @@
     const period = periodList().find(p=>p.id===periodId);
     if (!period) return [];
     const [{data:schedules,error:sErr},{data:capacities,error:cErr},{data:existing,error:oErr},{data:leaveRows,error:lErr}] = await Promise.all([
-      supabaseClient.from("schedules").select("user_id,schedule_date,schedule_code,work_site").gte("schedule_date",period.period_start).lte("schedule_date",period.period_end),
-      supabaseClient.from("clinic_capacity").select("clinic_site,capacity_date,shift_capacity").gte("capacity_date",period.period_start).lte("capacity_date",period.period_end),
-      supabaseClient.from("open_shift_opportunities").select("shift_date,clinic_site,slot_number").eq("period_id",periodId),
-      supabaseClient.from("schedule_leave_hours").select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours").gte("leave_date",period.period_start).lte("leave_date",period.period_end)
+      window.accFetchAll(()=>supabaseClient.from("schedules").select("user_id,schedule_date,schedule_code,work_site").gte("schedule_date",period.period_start).lte("schedule_date",period.period_end).order("schedule_date").order("user_id")),
+      window.accFetchAll(()=>supabaseClient.from("clinic_capacity").select("clinic_site,capacity_date,shift_capacity").gte("capacity_date",period.period_start).lte("capacity_date",period.period_end).order("capacity_date").order("clinic_site")),
+      window.accFetchAll(()=>supabaseClient.from("open_shift_opportunities").select("shift_date,clinic_site,slot_number").eq("period_id",periodId).order("shift_date").order("clinic_site").order("slot_number")),
+      window.accFetchAll(()=>supabaseClient.from("schedule_leave_hours").select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours").gte("leave_date",period.period_start).lte("leave_date",period.period_end).order("leave_date").order("user_id"))
     ]);
     if (sErr) throw sErr; if (cErr) throw cErr; if (oErr) throw oErr; if (lErr) throw lErr;
     const leaveMap = new Map((leaveRows||[]).map(x=>[`${x.user_id}|${x.leave_date}`,Number(x.vacation_hours||0)+Number(x.professional_leave_hours||0)+Number(x.tdl_hours||0)+Number(x.holiday_hours||0)]));
