@@ -352,6 +352,10 @@
         const cancel = (isAdmin() || c.user_id === currentUser.id)
           ? `<button class="modal-button cancel-button cancel-open-claim" data-id="${c.id}" type="button">Remove</button>` : "";
         lines.push(`<div class="open-shift-line"><span class="open-shift-covered">${fmtHour(c.start_hour)}–${fmtHour(c.end_hour)} — ${esc(profileName(c.user_id))}</span>${cancel}</div>`);
+      } else if (op.status === "closed") {
+        // Closed shifts keep their claims visible, but uncovered hours
+        // are not available and get no signup box (Skyler, Dec 29).
+        lines.push(`<div class="open-shift-line"><span class="open-shift-covered">${fmtHour(item.start)}–${fmtHour(item.end)} — Closed</span></div>`);
       } else {
         lines.push(`<div class="open-shift-line"><span class="open-shift-available">${fmtHour(item.start)}–${fmtHour(item.end)} — Available</span></div>`);
         if (isProvider() && item.end-item.start >= 2) {
