@@ -146,9 +146,9 @@
   }
 
   async function selectRows(table, select, configure) {
-    let q = supabaseClient.from(table).select(select || "*");
-    q = configure(q);
-    const {data,error} = await q;
+    // Paged: an archive must never silently truncate at Supabase's
+    // 1,000-row response cap (audit/change logs grow every quarter).
+    const {data,error} = await window.accFetchAll(() => configure(supabaseClient.from(table).select(select || "*")));
     if (error) throw new Error(`${table}: ${error.message}`);
     return data || [];
   }
@@ -162,25 +162,25 @@
       periodAccess, weekendTargets, opportunities, auditLog, changeLog,
       profileRows, employmentPeriods
     ] = await Promise.all([
-      selectRows("schedules","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("schedule_date")),
-      selectRows("schedule_leave_hours","*",q=>q.gte("leave_date",start).lte("leave_date",end).order("leave_date")),
-      selectRows("schedule_comments","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("schedule_date")),
-      selectRows("clinic_capacity","*",q=>q.gte("capacity_date",start).lte("capacity_date",end).order("capacity_date")),
-      selectRows("week_submissions","*",q=>q.gte("week_start",start).lte("week_start",end).order("week_start")),
+      selectRows("schedules","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("schedule_date").order("id")),
+      selectRows("schedule_leave_hours","*",q=>q.gte("leave_date",start).lte("leave_date",end).order("leave_date").order("id")),
+      selectRows("schedule_comments","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("schedule_date").order("id")),
+      selectRows("clinic_capacity","*",q=>q.gte("capacity_date",start).lte("capacity_date",end).order("capacity_date").order("id")),
+      selectRows("week_submissions","*",q=>q.gte("week_start",start).lte("week_start",end).order("week_start").order("id")),
       selectRows("weekly_locks","*",q=>q.gte("week_start",start).lte("week_start",end).order("week_start")),
-      selectRows("scheduling_period_access","*",q=>q.eq("period_id",period.id)),
-      selectRows("scheduling_month_weekend_targets","*",q=>q.eq("period_id",period.id)),
-      selectRows("open_shift_opportunities","*",q=>q.eq("period_id",period.id).order("shift_date")),
-      selectRows("schedule_audit_log","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("changed_at")),
-      selectRows("schedule_change_log","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("changed_at")),
-      selectRows("profiles","id,first_name,last_name,role,active,clinic_site,username,created_at,updated_at",q=>q.order("last_name")),
-      selectRows("employment_periods","*",q=>q.lte("start_date",end).or(`end_date.is.null,end_date.gte.${start}`))
+      selectRows("scheduling_period_access","*",q=>q.eq("period_id",period.id).order("id")),
+      selectRows("scheduling_month_weekend_targets","*",q=>q.eq("period_id",period.id).order("id")),
+      selectRows("open_shift_opportunities","*",q=>q.eq("period_id",period.id).order("shift_date").order("id")),
+      selectRows("schedule_audit_log","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("changed_at").order("id")),
+      selectRows("schedule_change_log","*",q=>q.gte("schedule_date",start).lte("schedule_date",end).order("changed_at").order("id")),
+      selectRows("profiles","id,first_name,last_name,role,active,clinic_site,username,created_at,updated_at",q=>q.order("last_name").order("id")),
+      selectRows("employment_periods","*",q=>q.lte("start_date",end).or(`end_date.is.null,end_date.gte.${start}`).order("id"))
     ]);
 
     const oppIds = opportunities.map(x=>x.id);
     let openShiftClaims = [];
     if (oppIds.length) {
-      const {data,error} = await supabaseClient.from("open_shift_claims").select("*").in("opportunity_id",oppIds).order("created_at");
+      const {data,error} = await window.accFetchAll(() => supabaseClient.from("open_shift_claims").select("*").in("opportunity_id",oppIds).order("created_at").order("id"));
       if (error) throw new Error(`open_shift_claims: ${error.message}`);
       openShiftClaims = data || [];
     }
