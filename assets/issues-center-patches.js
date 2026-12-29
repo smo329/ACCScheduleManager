@@ -25,15 +25,15 @@
 
   async function scan(force=false){if(!isAdmin())return[];const p=period();if(!p){issues=[];publish();return issues}if(!force&&currentPeriodId===p.id&&issues.length)return issues;currentPeriodId=p.id;const found=[];
     const [sRes,cRes,kRes,oRes,aRes,lRes]=await Promise.all([
-      supabaseClient.from('schedules').select('user_id,schedule_date,schedule_code,work_site').gte('schedule_date',p.period_start).lte('schedule_date',p.period_end),
-      supabaseClient.from('clinic_capacity').select('clinic_site,capacity_date,shift_capacity').gte('capacity_date',p.period_start).lte('capacity_date',p.period_end),
-      supabaseClient.from('scheduling_known_leave').select('user_id,leave_date,leave_type,hours').eq('period_id',p.id),
-      supabaseClient.from('open_shift_opportunities').select('id,shift_date,clinic_site,start_hour,end_hour,status').eq('period_id',p.id).eq('status','published'),
-      supabaseClient.from('scheduling_period_access').select('user_id,is_open').eq('period_id',p.id),
-      supabaseClient.from('schedule_leave_hours').select('user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours').gte('leave_date',p.period_start).lte('leave_date',p.period_end)
+      window.accFetchAll(()=>supabaseClient.from('schedules').select('user_id,schedule_date,schedule_code,work_site').gte('schedule_date',p.period_start).lte('schedule_date',p.period_end).order('schedule_date').order('user_id')),
+      window.accFetchAll(()=>supabaseClient.from('clinic_capacity').select('clinic_site,capacity_date,shift_capacity').gte('capacity_date',p.period_start).lte('capacity_date',p.period_end).order('capacity_date').order('clinic_site')),
+      window.accFetchAll(()=>supabaseClient.from('scheduling_known_leave').select('user_id,leave_date,leave_type,hours').eq('period_id',p.id).order('leave_date').order('user_id')),
+      window.accFetchAll(()=>supabaseClient.from('open_shift_opportunities').select('id,shift_date,clinic_site,start_hour,end_hour,status').eq('period_id',p.id).eq('status','published').order('shift_date').order('id')),
+      window.accFetchAll(()=>supabaseClient.from('scheduling_period_access').select('user_id,is_open').eq('period_id',p.id).order('user_id')),
+      window.accFetchAll(()=>supabaseClient.from('schedule_leave_hours').select('user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours').gte('leave_date',p.period_start).lte('leave_date',p.period_end).order('leave_date').order('user_id'))
     ]);
     const schedules=sRes.data||[], capacities=cRes.data||[], known=kRes.data||[], opps=oRes.data||[], access=aRes.data||[];
-    const ids=opps.map(x=>x.id);let claims=[];if(ids.length){const r=await supabaseClient.from('open_shift_claims').select('opportunity_id,user_id,start_hour,end_hour').in('opportunity_id',ids);claims=r.data||[]}
+    const ids=opps.map(x=>x.id);let claims=[];if(ids.length){const r=await window.accFetchAll(()=>supabaseClient.from('open_shift_claims').select('opportunity_id,user_id,start_hour,end_hour').in('opportunity_id',ids).order('opportunity_id').order('start_hour').order('user_id'));claims=r.data||[]}
 
     // Additional Shifts that remain partially or completely uncovered.
     opps.forEach(o=>{const rows=claims.filter(c=>c.opportunity_id===o.id);const covered=rows.reduce((n,c)=>n+Math.max(0,Number(c.end_hour)-Number(c.start_hour)),0);const total=Number(o.end_hour)-Number(o.start_hour);if(covered<total){found.push({type:'additional',severity:covered===0?'high':'medium',title:covered===0?'Additional Shift unfilled':'Additional Shift partially filled',detail:`${fmtDate(o.shift_date)} · ${o.clinic_site} · ${covered}/${total} hours covered`,date:o.shift_date,clinic:o.clinic_site,remaining:total-covered});}});
