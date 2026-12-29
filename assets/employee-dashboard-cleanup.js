@@ -73,8 +73,11 @@ function improveCards(){
       }
     }
   } else {
-    if(cards[0])actionCard(cards[0],()=>window.openOpenShifts?.(),'Open Additional Shifts');
-    if(cards[1])actionCard(cards[1],()=>window.openMySchedule?.(),'Open My Additional Shifts');
+    /* Premium strip order for externals is My shifts first, then
+       Additional Available — the reverse of providers. Wiring by
+       provider position swapped the two actions (Skyler, Dec 29). */
+    if(cards[0])actionCard(cards[0],()=>window.openMySchedule?.(),'Open My Additional Shifts');
+    if(cards[1])actionCard(cards[1],()=>window.openOpenShifts?.(),'Open Additional Shifts');
     if(cards[2]){
       const icon=cards[2].querySelector('.acc-stat-icon');
       const label=cards[2].querySelector('.acc-stat-label');
