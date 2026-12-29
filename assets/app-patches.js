@@ -199,9 +199,12 @@
                 <div class="flex-leave-grid" style="margin-top:8px">
                     <label>Working from<input id="flexWorkStart" type="time"></label>
                     <label>Working to<input id="flexWorkEnd" type="time"></label>
-                    <label>Working again from (optional)<input id="flexWorkStart2" type="time"></label>
-                    <label>Working again to<input id="flexWorkEnd2" type="time"></label>
                 </div>
+                <div id="flexSecondSlot" class="flex-leave-grid" style="margin-top:8px;display:none;align-items:end">
+                    <label>Again from<input id="flexWorkStart2" type="time"></label>
+                    <label>Again to<input id="flexWorkEnd2" type="time"></label>
+                </div>
+                <button id="flexAddSlot" class="modal-button" type="button" style="margin-top:8px">+ Add another time slot</button>
                 <div id="flexLeaveTotal" class="flex-leave-total"></div>
                 <div id="flexLeaveMessage" class="flex-leave-message" style="display:none"></div>
                 <div class="flex-leave-actions">
@@ -239,6 +242,16 @@
         workEnd.value = toTimeValue(l.workEnd);
         workStart2.value = toTimeValue(l.workStart2);
         workEnd2.value = toTimeValue(l.workEnd2);
+        const secondSlot = overlay.querySelector("#flexSecondSlot");
+        const addSlotBtn = overlay.querySelector("#flexAddSlot");
+        const showSecond = !!(l.workStart2 != null || l.workEnd2 != null);
+        secondSlot.style.display = showSecond ? "" : "none";
+        addSlotBtn.style.display = showSecond ? "none" : "";
+        addSlotBtn.onclick = () => {
+            secondSlot.style.display = "";
+            addSlotBtn.style.display = "none";
+            workStart2.focus();
+        };
         if (!workStart.value && !workEnd.value &&
             typeof window.holidayPrefillFor === "function" &&
             window.holidayPrefillFor(profile.id, dateKey)) {
