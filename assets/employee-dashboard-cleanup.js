@@ -114,8 +114,22 @@ function installStyles(){
    provider schedule (Skyler, Dec 16 2026). Hide the schedule sections
    and show available + claimed additional shifts inline. */
 let externalHomeLoadedAt = 0;
+let externalHomeUserId = null;
 function externalHome(){
-  if(role()!=='external')return;
+  if(role()!=='external'){
+    /* Account switch without reload (Skyler, Dec 29): tear the
+       external panel down and restore the schedule sections, or the
+       next account (e.g. admin) sees the external worker's signups. */
+    const panel=document.getElementById('externalShiftHome');
+    if(panel){
+      panel.remove();
+      ['.schedule-header','#quarterNavigator','#permissionNotice','#workflowPanel','.clinic-grid','.legend','#jeopardyStrip'].forEach(sel=>{
+        document.querySelectorAll(sel).forEach(el=>{el.style.display='';});
+      });
+      externalHomeLoadedAt=0;externalHomeUserId=null;
+    }
+    return;
+  }
   ['.schedule-header','#quarterNavigator','#permissionNotice','#workflowPanel','.clinic-grid','.legend','#jeopardyStrip'].forEach(sel=>{
     document.querySelectorAll(sel).forEach(el=>{el.style.display='none';});
   });
@@ -136,7 +150,9 @@ function externalHome(){
     else document.querySelector('.main-content')?.appendChild(panel);
     panel.querySelector('#externalHomeBrowse').onclick=()=>window.openOpenShifts?.();
   }
-  if(Date.now()-externalHomeLoadedAt<30000)return;
+  const uid=typeof currentUser!=='undefined'?currentUser?.id:null;
+  if(uid===externalHomeUserId&&Date.now()-externalHomeLoadedAt<30000)return;
+  externalHomeUserId=uid;
   externalHomeLoadedAt=Date.now();
   loadExternalHome(panel).catch(e=>console.warn('External home load failed:',e));
 }
@@ -180,6 +196,7 @@ function apply(){
   installStyles();cleanTopbar();improveCards();externalHome();
 }
 
+window.__accCleanupApply=apply;
 setTimeout(apply,0);
 setTimeout(apply,400);
 setTimeout(apply,1200);
