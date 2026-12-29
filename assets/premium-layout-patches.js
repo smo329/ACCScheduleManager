@@ -38,9 +38,6 @@ function actions(){
   // medical directors and providers only, never staff, never externals,
   // never in view-as mode.
   {section:'Scheduling',id:'navTradeCenter',icon:'⇄',label:'Trade Center',show:(isAdmin()||isManager()||role()==='medical_director'||isProvider())&&!window.viewAsActive,run:()=>window.openTradeCenter?.()},
-  // Jeopardy Call assignment tool: only admins and the lead APP (the
-  // provider flagged is_lead_app) can fill daily jeopardy coverage.
-  {section:'Scheduling',id:'navJeopardy',icon:'🎯',label:'Jeopardy Call',show:(isAdmin()||isLeadApp())&&!window.viewAsActive,run:()=>window.openJeopardyManager?.()},
  ];
  const admin=[
   // Use the separated modes already defined in admin-experience-patches.js instead of
@@ -54,6 +51,9 @@ function actions(){
   {section:'Admin',id:'navPeople',icon:'◌',label:'Manage People',show:isAdmin(),run:()=>window.openPeopleManagement?.()||window.openAdmin?.()},
   {section:'Admin',id:'navHistory',icon:'≡',label:'History',show:isAdmin()||isManagerLike(),run:()=>window.openScheduleHistory?.()},
   {section:'Admin',id:'navCriticalLabs',icon:'🌙',label:'After-Hours Call',show:isAdmin(),run:()=>window.openCriticalLabsManager?.()},
+  // Jeopardy Call assignment tool sits with After-Hours Call in Admin
+  // (Skyler, Dec 29): only admins and the lead APP can fill coverage.
+  {section:'Admin',id:'navJeopardy',icon:'🎯',label:'Jeopardy Call',show:(isAdmin()||isLeadApp())&&!window.viewAsActive,run:()=>window.openJeopardyManager?.()},
   {section:'Admin',id:'navHolidays',icon:'🗓',label:'Holidays',show:isAdmin(),run:()=>window.openHolidayModal?.()},
   // Archive sits last in the Admin section (the bottom nav item for
   // admins) and is a placeholder for now: it shows a coming-soon modal
