@@ -933,7 +933,7 @@ async function renderQuarterDashboard() {
     ] =
         await Promise.all([
 
-            supabaseClient
+            window.accFetchAll(() => supabaseClient
                 .from("schedules")
                 .select(`
                     user_id,
@@ -948,9 +948,11 @@ async function renderQuarterDashboard() {
                 .lte(
                     "schedule_date",
                     adminSchedulingPeriod.period_end
-                ),
+                )
+                .order("schedule_date")
+                .order("user_id")),
 
-            supabaseClient
+            window.accFetchAll(() => supabaseClient
                 .from("clinic_capacity")
                 .select(`
                     clinic_site,
@@ -964,9 +966,11 @@ async function renderQuarterDashboard() {
                 .lte(
                     "capacity_date",
                     adminSchedulingPeriod.period_end
-                ),
+                )
+                .order("capacity_date")
+                .order("clinic_site")),
 
-            supabaseClient
+            window.accFetchAll(() => supabaseClient
                 .from("schedule_admin_hours")
                 .select(`
                     user_id,
@@ -980,9 +984,11 @@ async function renderQuarterDashboard() {
                 .lte(
                     "admin_date",
                     adminSchedulingPeriod.period_end
-                ),
+                )
+                .order("admin_date")
+                .order("user_id")),
 
-            supabaseClient
+            window.accFetchAll(() => supabaseClient
                 .from("schedule_leave_hours")
                 .select(`
                     user_id,
@@ -1000,6 +1006,8 @@ async function renderQuarterDashboard() {
                     "leave_date",
                     adminSchedulingPeriod.period_end
                 )
+                .order("leave_date")
+                .order("user_id"))
         ]);
 
     if (
