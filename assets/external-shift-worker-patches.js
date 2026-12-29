@@ -247,9 +247,14 @@
     augmenting = true;
     try {
       const { opps, claims } = await fetchExternalShiftData(periodId);
+      if (document.getElementById("openShiftPeriodSelect")?.value !== periodId) {
+        augmentQueued = true;
+        return;
+      }
       const oppById = new Map(opps.map(o => [o.id, o]));
       cards.forEach((card, index) => {
-        const op = oppById.get(card.dataset.oppId) || opps[index];
+        if (!card.isConnected) { augmentQueued = true; return; }
+        const op = card.dataset.oppId ? oppById.get(card.dataset.oppId) : opps[index];
         if (!op || card.querySelector(".external-shift-signups")) return;
 
         const gaps = gapsFor(op, claims).filter(g => g[1] - g[0] >= 2);
@@ -362,6 +367,7 @@
   if (typeof originalOpenOpenShifts === "function") {
     window.openOpenShifts = async function () {
       const result = await originalOpenOpenShifts.apply(this, arguments);
+      attachOpenShiftObserver();
       if (isExternal()) setTimeout(augmentExternalSignups, 0);
       return result;
     };
