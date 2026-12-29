@@ -14,6 +14,24 @@ const supabaseClient =
         SUPABASE_KEY
     );
 
+/* Supabase caps every response at 1,000 rows, whatever limit the code
+   asks for. Quarter-wide fetches page through .range() until a short
+   page returns. makeQuery must return a FRESH query each call and
+   include a stable .order(...) (unique tiebreaker) so pages cannot
+   overlap or skip rows. Returns the usual {data, error} shape.
+   (Dec 29, 2026 — same cap that bit the Turfland stamp Dec 22.) */
+window.accFetchAll = async function (makeQuery) {
+    const PAGE = 1000;
+    const rows = [];
+    for (let from = 0; ; from += PAGE) {
+        const { data, error } = await makeQuery().range(from, from + PAGE - 1);
+        if (error) return { data: null, error };
+        rows.push(...(data || []));
+        if (!data || data.length < PAGE) break;
+    }
+    return { data: rows, error: null };
+};
+
 
 /* =========================================================
    STATE
