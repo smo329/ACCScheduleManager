@@ -601,11 +601,12 @@
                     );
 
                 for (const period of periods) {
-                    const q = await supabaseClient
+                    const q = await window.accFetchAll(() => supabaseClient
                         .from("schedule_leave_hours")
                         .select("user_id,leave_date,vacation_hours,professional_leave_hours,tdl_hours,holiday_hours,work_start_minutes,work_end_minutes")
                         .gte("leave_date", period.period_start)
-                        .lte("leave_date", period.period_end);
+                        .lte("leave_date", period.period_end)
+                        .order("leave_date").order("user_id"));
 
                     if (!q.error) {
                         periodLeavePatchData[period.id] = q.data || [];
