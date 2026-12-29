@@ -149,7 +149,6 @@ function renderDashboardStrip(){
  else if(isExternal()) cards=[
   {icon:'🕒',label:'My shifts',value:'View',sub:'Claimed Additional Shifts',run:()=>window.openMySchedule?.()},
   {icon:'＋',label:'Additional',value:'Available',sub:'Shift signup',run:()=>window.openOpenShifts?.()},
-  {icon:'▦',label:'Quarter',value:weeks,sub:'Weeks in period',run:jumpToQuarter},
   {icon:'🔔',label:'Notifications',value:'Open',sub:'Shift alerts',run:()=>window.openNotificationCenter?.()}
  ];
  else cards=[
@@ -167,7 +166,8 @@ function renderDashboardStrip(){
     of Notifications — the bell already opens notifications. */
  try{
   const clinic=(window.viewAsActive&&window.viewAsProfile)?window.viewAsProfile.clinic_site:currentProfile?.clinic_site;
-  if(clinic==='Turfland')cards.push({icon:'🔔',label:'Notifications',value:'Open',sub:'Scheduling alerts',run:()=>window.openNotificationCenter?.()});
+  const stripRole=(window.viewAsActive&&window.viewAsProfile)?window.viewAsProfile.role:role();
+  if(clinic==='Turfland'&&stripRole==='provider')cards.push({icon:'🔔',label:'Notifications',value:'Open',sub:'Scheduling alerts',run:()=>window.openNotificationCenter?.()});
  }catch(_){}
  if(window.viewAsActive&&window.viewAsProfile){
   let targetName='Unknown';
