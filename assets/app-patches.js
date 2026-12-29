@@ -189,8 +189,8 @@
                     <label>Holiday<input id="flexHl" type="number" min="0" max="12" step="1"></label>
                 </div>
                 <div class="flex-leave-grid" style="margin-top:8px">
-                    <label>Working from (optional)<input id="flexWorkStart" type="time"></label>
-                    <label>Working to (optional)<input id="flexWorkEnd" type="time"></label>
+                    <label>Working from<input id="flexWorkStart" type="time"></label>
+                    <label>Working to<input id="flexWorkEnd" type="time"></label>
                 </div>
                 <div id="flexLeaveTotal" class="flex-leave-total"></div>
                 <div id="flexLeaveMessage" class="flex-leave-message" style="display:none"></div>
@@ -225,6 +225,12 @@
             `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
         workStart.value = toTimeValue(l.workStart);
         workEnd.value = toTimeValue(l.workEnd);
+        if (!workStart.value && !workEnd.value &&
+            typeof window.holidayPrefillFor === "function" &&
+            window.holidayPrefillFor(profile.id, dateKey)) {
+            workStart.value = "08:30";
+            workEnd.value = "16:30";
+        }
 
         const message = overlay.querySelector("#flexLeaveMessage");
         const clearMessage = () => { if (message) { message.textContent = ""; message.style.display = "none"; } };
@@ -236,7 +242,10 @@
                 Number(pl.value || 0) +
                 Number(tdl.value || 0) +
                 Number(hl.value || 0);
-            total.textContent = `Leave entered: ${sum} / 12 hours`;
+            total.textContent = `Leave entered: ${sum} / 12 hours` +
+                (sum > 0 && sum < 12
+                    ? " — enter the working-from/to times so the calendar shows when they are working."
+                    : "");
             clearMessage();
         };
 
@@ -254,6 +263,12 @@
             };
             const startMins = toMinutes(workStart.value);
             const endMins = toMinutes(workEnd.value);
+            const leaveSum = Number(vl.value || 0) + Number(pl.value || 0) +
+                Number(tdl.value || 0) + Number(hl.value || 0);
+            if (leaveSum > 0 && leaveSum < 12 && (startMins === null || endMins === null)) {
+                showModalMessage("Partial leave needs the working-from and working-to times, so the calendar is clear about when they are working.");
+                return;
+            }
             if ((startMins === null) !== (endMins === null)) {
                 showModalMessage("Enter both working-from and working-to times, or leave both blank.");
                 return;
