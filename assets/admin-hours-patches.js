@@ -99,11 +99,12 @@
                         p && a.findIndex(x => x && x.id === p.id) === i
                     );
                 for (const period of periods) {
-                    const q = await supabaseClient
+                    const q = await window.accFetchAll(() => supabaseClient
                         .from("schedule_admin_hours")
                         .select("user_id,admin_date,admin_hours")
                         .gte("admin_date", period.period_start)
-                        .lte("admin_date", period.period_end);
+                        .lte("admin_date", period.period_end)
+                        .order("admin_date").order("user_id"));
                     if (!q.error) mapAdminRows(q.data);
                 }
                 renderSchedule();
