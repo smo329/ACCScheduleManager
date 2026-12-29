@@ -6,12 +6,15 @@
     if(document.getElementById('employeeDashboardCleanupScript'))return;
     const s=document.createElement('script');
     s.id='employeeDashboardCleanupScript';
-    s.src='assets/employee-dashboard-cleanup.js?v=20261229-1';
+    s.src='assets/employee-dashboard-cleanup.js?v=20261229-2';
     document.body.appendChild(s);
   }
 
   function refresh(){
     try{
+      /* Already-loaded cleanup must re-run on every account switch so
+         external-only UI is torn down for the next account. */
+      window.__accCleanupApply?.();
       if(currentProfile?.role==='admin'){
         window.refreshIssuesCenter?.();
         setTimeout(()=>window.refreshCompactAdminMenu?.(),250);
