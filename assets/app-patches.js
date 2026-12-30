@@ -139,6 +139,22 @@
             return false;
         }
 
+        // Callers that don't pass a work window at all (undefined) —
+        // e.g. the complete-leave-week top-up — must not wipe a
+        // partial day's saved working times. An explicit null from
+        // the leave editor still clears them (full-day / no leave).
+        if (workWindow === undefined && leaveHours > 0 && leaveHours < 12) {
+            const existing = getLeave(userId, dateKey);
+            if (existing.workStart != null && existing.workEnd != null) {
+                workWindow = {
+                    start: existing.workStart,
+                    end: existing.workEnd,
+                    start2: existing.workStart2,
+                    end2: existing.workEnd2
+                };
+            }
+        }
+
         const { error } = await supabaseClient
             .from("schedule_leave_hours")
             .upsert({
