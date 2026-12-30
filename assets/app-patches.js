@@ -378,6 +378,100 @@
         cell.appendChild(item);
     }
 
+    function ensureAdminWindowModal() {
+        let overlay = document.getElementById("flexAdminWindowModal");
+        if (overlay) return overlay;
+        overlay = document.createElement("div");
+        overlay.id = "flexAdminWindowModal";
+        overlay.innerHTML = `
+            <div class="flex-leave-card">
+                <h3 id="flexAdminWindowTitle">Working Hours</h3>
+                <p style="margin:0 0 12px;color:#475569">This is a partial clinic day with Admin time added. Enter the hours they are working in clinic so the calendar is clear.</p>
+                <div class="flex-leave-grid">
+                    <label>Working from<input id="flexAdminWorkStart" type="time"></label>
+                    <label>Working to<input id="flexAdminWorkEnd" type="time"></label>
+                </div>
+                <div id="flexAdminSecondSlot" class="flex-leave-grid" style="margin-top:8px;display:none;align-items:end">
+                    <label>Again from<input id="flexAdminWorkStart2" type="time"></label>
+                    <label>Again to<input id="flexAdminWorkEnd2" type="time"></label>
+                </div>
+                <button id="flexAdminAddSlot" class="modal-button" type="button" style="margin-top:8px">+ Add another time slot</button>
+                <div id="flexAdminWindowMessage" class="flex-leave-message" style="display:none"></div>
+                <div class="flex-leave-actions">
+                    <button id="flexAdminWindowCancel" class="modal-button cancel-button" type="button">Cancel</button>
+                    <button id="flexAdminWindowSave" class="modal-button save-button" type="button">Save</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        return overlay;
+    }
+
+    // Resolves to a work window, or null if cancelled.
+    function promptAdminWindow(profile, dateKey) {
+        return new Promise(resolve => {
+            const overlay = ensureAdminWindowModal();
+            const q = sel => overlay.querySelector(sel);
+            q("#flexAdminWindowTitle").textContent =
+                `${getProfileName(profile)} — ${dateKey}`;
+            ["#flexAdminWorkStart", "#flexAdminWorkEnd",
+             "#flexAdminWorkStart2", "#flexAdminWorkEnd2"]
+                .forEach(sel => { q(sel).value = ""; });
+            const second = q("#flexAdminSecondSlot");
+            const addBtn = q("#flexAdminAddSlot");
+            second.style.display = "none";
+            addBtn.style.display = "";
+            addBtn.onclick = () => {
+                second.style.display = "";
+                addBtn.style.display = "none";
+                q("#flexAdminWorkStart2").focus();
+            };
+            const message = q("#flexAdminWindowMessage");
+            message.style.display = "none";
+            const showMsg = msg => {
+                message.textContent = msg;
+                message.style.display = "block";
+            };
+            const close = value => {
+                overlay.classList.remove("show");
+                resolve(value);
+            };
+            q("#flexAdminWindowCancel").onclick = () => close(null);
+            q("#flexAdminWindowSave").onclick = () => {
+                const toMinutes = v => {
+                    if (!v) return null;
+                    const [h, m] = v.split(":").map(Number);
+                    return h * 60 + m;
+                };
+                const start = toMinutes(q("#flexAdminWorkStart").value);
+                const end = toMinutes(q("#flexAdminWorkEnd").value);
+                const start2 = toMinutes(q("#flexAdminWorkStart2").value);
+                const end2 = toMinutes(q("#flexAdminWorkEnd2").value);
+                if (start === null || end === null) {
+                    showMsg("Enter the working-from and working-to times.");
+                    return;
+                }
+                if (end <= start) {
+                    showMsg("Working-to time must be after working-from time.");
+                    return;
+                }
+                if ((start2 === null) !== (end2 === null)) {
+                    showMsg("Enter both working-again times, or leave both blank.");
+                    return;
+                }
+                if (start2 !== null && start2 <= end) {
+                    showMsg("The second working stretch must start after the first one ends.");
+                    return;
+                }
+                if (start2 !== null && end2 <= start2) {
+                    showMsg("Working-again-to time must be after working-again-from time.");
+                    return;
+                }
+                close({ start, end, start2, end2 });
+            };
+            overlay.classList.add("show");
+        });
+    }
+
     // + Admin button under the cell, next to + Leave. On an A4 day
     // it toggles that code back to 0; on a numeric day it toggles a
     // separate 4-hour Admin piece in schedule_admin_hours, so worked
@@ -438,6 +532,22 @@
                 showError(`Admin time cannot be added: ${worked} worked hours plus ${leave} leave hours already leave only ${Math.max(0, 12 - worked - leave)} hours before the 12-hour day cap.`);
                 return;
             }
+            // Partial clinic day (not 0, not full) with no saved
+            // working window: ask for the clinic hours first, same
+            // as partial leave (Skyler, Dec 30). Cancel adds nothing.
+            const existingLeave = getLeave(profile.id, dateKey);
+            if (worked > 0 && worked < 12 &&
+                existingLeave.workStart == null) {
+                const win = await promptAdminWindow(profile, dateKey);
+                if (!win) return;
+                const savedWindow = await saveLeave(
+                    profile.id, dateKey,
+                    existingLeave.vacation, existingLeave.professional,
+                    existingLeave.tdl, existingLeave.holiday,
+                    showError, win
+                );
+                if (!savedWindow) return;
+            }
             button.disabled = true;
             cell.classList.add("saving");
             const ok = (typeof window.saveAdminHours === "function") ? await window.saveAdminHours(profile.id, dateKey, 4) : false;
@@ -458,8 +568,8 @@
         style.textContent = `
             .flex-leave-badge{display:block;width:100%;margin-top:3px;padding:2px 3px;border:0;border-radius:4px;background:transparent;color:#64748b;font-size:10px;line-height:1.15;cursor:pointer;white-space:normal}
             .flex-leave-badge.has-leave{background:#fef3c7;color:#92400e;font-weight:700}
-            #flexLeaveModal,#completeLeaveWeekModal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55);z-index:4000}
-            #flexLeaveModal.show,#completeLeaveWeekModal.show{display:flex}
+            #flexLeaveModal,#completeLeaveWeekModal,#flexAdminWindowModal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.55);z-index:4000}
+            #flexLeaveModal.show,#completeLeaveWeekModal.show,#flexAdminWindowModal.show{display:flex}
             .flex-leave-card{width:min(520px,100%);background:#fff;border-radius:10px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.2)}
             .flex-leave-card h3{margin:0 0 14px;color:#17365d}
             .flex-leave-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
