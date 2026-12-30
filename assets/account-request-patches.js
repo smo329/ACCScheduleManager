@@ -371,7 +371,7 @@
   function applyCompactSubmissionStatus() {
     if (!isAdmin()) return;
 
-    [["turflandHeader", "turflandBody"], ["fountainHeader", "fountainBody"]]
+    [["turflandHeader", "turflandBody"], ["floaterHeader", "floaterBody"], ["fountainHeader", "fountainBody"]]
       .forEach(([headerId, bodyId]) => {
         const headerRow = document.querySelector(`#${headerId} tr`);
         const body = document.getElementById(bodyId);
