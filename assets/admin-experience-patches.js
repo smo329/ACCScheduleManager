@@ -225,8 +225,8 @@
   }
 })();
 (function () {
-  if (!document.querySelector('script[src="assets/account-request-patches.js?v=20261023-2"]')) {
-    const script = document.createElement("script"); script.src = "assets/account-request-patches.js?v=20261023-2"; script.defer = false; document.body.appendChild(script);
+  if (!document.querySelector('script[src="assets/account-request-patches.js?v=20261230-1"]')) {
+    const script = document.createElement("script"); script.src = "assets/account-request-patches.js?v=20261230-1"; script.defer = false; document.body.appendChild(script);
   }
 })();
 (function () {
