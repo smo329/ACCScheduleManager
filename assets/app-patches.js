@@ -520,9 +520,28 @@
                 button.disabled = true;
                 cell.classList.add("saving");
                 const ok = (typeof window.saveAdminHours === "function") ? await window.saveAdminHours(profile.id, dateKey, 0) : false;
+                if (!ok) {
+                    button.disabled = false;
+                    cell.classList.remove("saving");
+                    return;
+                }
+                // Removing Admin resets the working window it asked
+                // for, so re-adding Admin asks for fresh times
+                // (Skyler, Dec 30) — unless partial leave owns the
+                // window, in which case it stays.
+                const leaveNow = getLeave(profile.id, dateKey);
+                const leaveTotal = totalLeave(profile.id, dateKey);
+                if (leaveNow.workStart != null &&
+                    !(leaveTotal > 0 && leaveTotal < 12)) {
+                    await saveLeave(
+                        profile.id, dateKey,
+                        leaveNow.vacation, leaveNow.professional,
+                        leaveNow.tdl, leaveNow.holiday,
+                        showError, null
+                    );
+                }
                 button.disabled = false;
                 cell.classList.remove("saving");
-                if (!ok) return;
                 renderSchedule();
                 return;
             }
